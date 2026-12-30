@@ -95,8 +95,8 @@ const LIMITE = 10;
 /** Uma busca por cidade, porque cada resposta traz no máximo 10 lotes. Lote vencido que ainda consta como aberto fica de fora. */
 export async function buscarJudiciais(cidades: Cidade[], comComprei: boolean, agora = new Date()) {
   const itens = new Map<string, ItemJudicial & { municipio: number }>(), falhas: number[] = [], cheias: string[] = [];
-  let vencidos = 0, repetidos = 0, seguidas = 0, ilegiveis = 0;
-  const lidos = new Set<number>();
+  let vencidos = 0, repetidos = 0, seguidas = 0, ilegiveis = 0, iguais = 0;
+  const lidos = new Set<number>(), anuncios = new Set<string>();
   for (const c of cidades) {
     try {
       let lotes = await buscarNoPortal(`${c.nome}/${c.uf}`, c.uf);
@@ -104,15 +104,18 @@ export async function buscarJudiciais(cidades: Cidade[], comComprei: boolean, ag
         for (const cat of ["apartamentos", "casas"]) { await dormir(PAUSA); lotes = lotes.concat(await buscarNoPortal(`${c.nome}/${c.uf}`, c.uf, cat)); }
         cheias.push(c.nome);
       }
-      for (const l of lotes) {
+      for (const l of lotes.sort((a, b) => Number(a?.lote_id) - Number(b?.lote_id))) {
         if (l?.nm_estado !== c.uf || chaveNome(l.nm_cidade ?? "") !== chaveNome(c.nome) || lidos.has(l.lote_id)) continue;
         lidos.add(l.lote_id);
         let i: ItemJudicial;
         try { i = traduzirLote(l); } catch { ilegiveis++; continue; }
         const quando = i.etapas[0].data;
+        const igual = i.processo && i.matricula ? [i.processo, i.matricula, l.nm_titulo_lote, quando, i.etapas[0].minimo].join("|") : null;
         if (quando && +new Date(quando) < +agora) vencidos++;
         else if (comComprei && ehDoComprei(l)) repetidos++;
-        else itens.set(i.codigo, { ...i, municipio: c.codigo });
+        // Há imóvel publicado várias vezes, igual em tudo: fica o primeiro anúncio.
+        else if (igual && anuncios.has(igual)) iguais++;
+        else { itens.set(i.codigo, { ...i, municipio: c.codigo }); if (igual) anuncios.add(igual); }
       }
       seguidas = 0;
     } catch (e) {
@@ -122,7 +125,7 @@ export async function buscarJudiciais(cidades: Cidade[], comComprei: boolean, ag
     await dormir(PAUSA);
   }
   conferirIlegiveis(ilegiveis, lidos.size, "Leilões Judiciais");
-  return { lidos: lidos.size, itens: [...itens.values()], falhas, vencidos, repetidos, cheias, ilegiveis };
+  return { lidos: lidos.size, itens: [...itens.values()], falhas, vencidos, repetidos, iguais, cheias, ilegiveis };
 }
 
 // ---------- Comprei ----------

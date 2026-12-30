@@ -296,7 +296,7 @@ export async function coletarJudiciais(db: Db, origem: "manual" | "automática")
     const r = await buscarJudiciais(cidades, !!c?.ok);
     const g = await gravarJudicial(db, "judiciais", "O Leilões Judiciais", r.itens, r.falhas);
     const partes = [
-      `${r.itens.length} lotes em ${cidades.length - r.falhas.length} cidades`, r.vencidos && `${r.vencidos} com data vencida ficaram de fora`, r.repetidos && `${r.repetidos} já vêm do Comprei`,
+      `${r.itens.length} lotes em ${cidades.length - r.falhas.length} cidades`, r.vencidos && `${r.vencidos} com data vencida ficaram de fora`, r.repetidos && `${r.repetidos} já vêm do Comprei`, r.iguais && `${r.iguais} anúncios iguais a outro`,
       r.ilegiveis && `${r.ilegiveis} não puderam ser lidos`, r.falhas.length && `${r.falhas.length} cidades não responderam`, r.cheias.length && `pode haver mais lotes em ${r.cheias.join(", ")}`,
     ].filter(Boolean);
     return { lidos: r.lidos, ...g, mensagem: partes.join("; ") };

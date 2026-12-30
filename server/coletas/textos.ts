@@ -27,7 +27,7 @@ export function tribunalDe(processo: string | null): string | null {
   const n = Number(m[2]);
   if (m[1] === "5") return `TRT da ${n}ª Região`;
   if (m[1] === "4") return `TRF da ${n}ª Região`;
-  if (m[1] === "8") return n === 26 ? "TJSP" : "Tribunal de Justiça";
+  if (m[1] === "8") return n ? `TJ${"AC AL AP AM BA CE DFT ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SE SP TO".split(" ")[n - 1] ?? ""}` : null;
   return null;
 }
 export const varaDe = (s: string): string | null => s.match(/\d{1,3}\s?[ªaº°]\s*(?:VT\b|Vara\b)[^,.;()–]{0,60}/i)?.[0].trim() ?? null;
@@ -44,10 +44,10 @@ const area = (s: string, antes: string): number | null => {
 export function areasDe(titulo: string, descricao: string) {
   [titulo, descricao] = [titulo, descricao].map((s) => s.replace(/\baprox(?:imadamente)?\.?\s*/gi, ""));
   const achar = (antes: string) => area(titulo, antes) ?? area(descricao, antes);
+  const dita = String.raw`(?:[áa]rea\s+(?:[úu]til|privativa|constru[íi]da|edificada)|constru[íi]d[oa]s?)\b[^.;\d²]{0,25}`;
   return {
     area_terreno: achar(String.raw`(?:terrenos?|glebas?(?: de terras?)?|lote)\b[^.;\d²]{0,40}`),
-    area_privativa: achar(String.raw`(?:[áa]rea\s+(?:[úu]til|privativa|constru[íi]da|edificada)|constru[íi]d[oa]s?)\b[^.;\d²]{0,25}`)
-      ?? area(titulo, String.raw`\b(?:apart[a-z.]*|apto\.?|casas?|sobrados?|sala|galp[ãa]o|loja|pr[ée]dio)\b(?:(?!terreno)[^;²]){0,45}?(?<![\d.,])`),
+    area_privativa: area(titulo, dita) ?? area(titulo, String.raw`\b(?:apart[a-z.]*|apto\.?|casas?|sobrados?|sala|galp[ãa]o|loja|pr[ée]dio)\b(?:(?!terreno)[^;²]){0,45}?(?<![\d.,])`) ?? area(descricao, dita),
     area_total: achar(String.raw`[áa]rea\s+total\b[^.;\d²]{0,20}`),
   };
 }
@@ -83,5 +83,5 @@ export function parcialDe(titulo: string, descricao: string): string | null {
 /** Endereço no formato que o cadastro do IBGE entende: "Rua 06, N. 1460". */
 export function enderecoDe(s: string): { endereco: string; bairro: string | null } | null {
   const m = s.match(/\b((?:Rua|Avenida|Av\.|Travessa|Alameda|Rodovia|Estrada|Praça|R\.)\s+[^,;.()]{1,60}),\s*(?:n[úu]mero|n)?[.\sº°o]*(\d[\d.]*)\b(?:\s*,\s*((?:Vila|Jardim|Jd\.?|Parque|Residencial|Centro|Bairro|Loteamento|Distrito|Conjunto|Núcleo)\b[^,;.()–-]{0,60}))?/i);
-  return m ? { endereco: `${m[1].trim()}, N. ${m[2].replace(/\D/g, "")}`, bairro: m[3]?.replace(/^bairro\s+/i, "").trim() || null } : null;
+  return m ? { endereco: `${m[1].trim()}${Number(m[2].replace(/\D/g, "")) ? `, N. ${m[2].replace(/\D/g, "")}` : ""}`, bairro: m[3]?.replace(/^bairro\s+/i, "").trim() || null } : null;
 }

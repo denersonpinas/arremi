@@ -32,6 +32,7 @@ test("anúncio em texto livre", () => {
   assert.deepEqual(areasDe("Sala Comercial c/ 62,10m² - Rio Claro/SP", ""), { area_terreno: null, area_privativa: 62.1, area_total: null });
   assert.deepEqual(areasDe("16,67% Sobrado - 348,78m² - Terreno - 576m²", ""), { area_terreno: 576, area_privativa: 348.78, area_total: null });
   assert.equal(areasDe("Terreno c/ aprox. 5.162,50m²", "").area_terreno, 5162.5);
+  assert.equal(areasDe("Apartamento nº 12 c/ 42,21m²", "área útil de 7,15m² de garagem").area_privativa, 42.21, "o título vale mais");
   assert.equal(areasDe("Casa/Edícula - Terreno c/ 170m²", "").area_privativa, null, "a medida do terreno não vira a da casa");
   assert.equal(tipoDe("Galpão industrial - Terreno 1.000,90m²"), "Comercial"); assert.equal(tipoDe("Direitos - Apart. 402 - Vaga"), "Apartamento");
   assert.equal(tipoDe("Vaga de Garagem no Edifício"), "Outro"); assert.equal(tipoDe("Terreno em Casa Branca/SP"), "Terreno"); assert.equal(tipoDe("Imóvel", "Casas"), "Casa");
@@ -99,7 +100,7 @@ test("coleta: detalhe uma vez, repetido e vencido ficam de fora", async () => {
   const c = await um("700001");
   assert.equal(c.processo, PROCESSO); assert.equal(c.vara, "01 Vara Federal"); assert.match(c.regra_dividas, /AV-4/); assert.equal(c.municipio, 3543907);
 
-  lotes = [lote(), lote({ lote_id: 900006, dt_fechamento: "quebrada" }), lote({ lote_id: 900002, dt_fechamento: "2020-01-01 10:00:00-03" }), lote({ lote_id: 900003, usuariovistorialotexstatusliberacaoextra: [{ nm: "Comprei" }] }), lote({ lote_id: 900004, nm_cidade: "Outra" }),
+  lotes = [lote(), lote({ lote_id: 900006, dt_fechamento: "quebrada" }), lote({ lote_id: 900002, dt_fechamento: "2020-01-01 10:00:00-03" }), lote({ lote_id: 900003, usuariovistorialotexstatusliberacaoextra: [{ nm: "Comprei" }] }), lote({ lote_id: 900007 }), lote({ lote_id: 900004, nm_cidade: "Outra" }),
     lote({ lote_id: 900005, nm_titulo_lote: "50% de Casa c/ 100m²", vl_lanceinicial: "300000.00", vl_lanceinicialsegundoleilao: null })];
   const r = await coletarJudiciais(db, "manual");
   assert.equal(r.novos, 2); assert.match(r.mensagem!, /1 com data vencida.*1 já vêm do Comprei/);
