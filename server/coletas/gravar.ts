@@ -297,7 +297,7 @@ export async function coletarJudiciais(db: Db, origem: "manual" | "automática")
     const g = await gravarJudicial(db, "judiciais", "O Leilões Judiciais", r.itens, r.falhas);
     const partes = [
       `${r.itens.length} lotes em ${cidades.length - r.falhas.length} cidades`, r.vencidos && `${r.vencidos} com data vencida ficaram de fora`, r.repetidos && `${r.repetidos} já vêm do Comprei`,
-      r.falhas.length && `${r.falhas.length} cidades não responderam`, r.cheias.length && `pode haver mais lotes em ${r.cheias.join(", ")}`,
+      r.ilegiveis && `${r.ilegiveis} não puderam ser lidos`, r.falhas.length && `${r.falhas.length} cidades não responderam`, r.cheias.length && `pode haver mais lotes em ${r.cheias.join(", ")}`,
     ].filter(Boolean);
     return { lidos: r.lidos, ...g, mensagem: partes.join("; ") };
   });
@@ -308,10 +308,10 @@ export async function coletarComprei(db: Db, origem: "manual" | "automática") {
     const cidades = await cidadesAcompanhadas(db), perto = new Set(cidades.map((c) => c.codigo));
     const achar = await mapaMunicipios(db);
     const itens: ItemComCidade[] = [];
-    let lidos = 0;
+    let lidos = 0, ilegiveis = 0;
     for (const uf of new Set(cidades.map((c) => c.uf))) {
       const r = await buscarComprei(uf);
-      lidos += r.lidos;
+      lidos += r.lidos; ilegiveis += r.ilegiveis;
       itens.push(...r.itens.map((i) => ({ ...i, municipio: achar(i.uf, i.cidade) })));
     }
     const lidas = new Set((await db.q<{ codigo: string }>("SELECT codigo FROM oferta WHERE fonte='comprei' AND vara IS NOT NULL")).map((o) => o.codigo));
@@ -323,6 +323,6 @@ export async function coletarComprei(db: Db, origem: "manual" | "automática") {
       try { itens[n] = { ...(await detalharAnuncio(i)), municipio: i.municipio }; } catch { if (++semDetalhe >= 3) break; }
     }
     const g = await gravarJudicial(db, "comprei", "O Comprei", itens, []);
-    return { lidos, ...g, mensagem: `${itens.length} imóveis à venda, ${itens.filter((i) => i.municipio && perto.has(i.municipio)).length} nas cidades monitoradas e vizinhas${semDetalhe ? `; ${semDetalhe} páginas sem processo lido, nova tentativa amanhã` : ""}` };
+    return { lidos, ...g, mensagem: `${itens.length} imóveis à venda, ${itens.filter((i) => i.municipio && perto.has(i.municipio)).length} nas cidades monitoradas e vizinhas${ilegiveis ? `; ${ilegiveis} não puderam ser lidos` : ""}${semDetalhe ? `; ${semDetalhe} páginas sem processo lido, nova tentativa amanhã` : ""}` };
   });
 }

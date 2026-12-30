@@ -50,20 +50,27 @@ export async function buscarNoPortal(consulta: string, uf: string, categoria = "
   return d.results;
 }
 
+/** Um anúncio torto não derruba a coleta. Muitos, sim: aí o formato é que mudou. */
+const conferirIlegiveis = (ilegiveis: number, lidos: number, nome: string) => {
+  if (ilegiveis > Math.max(2, lidos * 0.1)) throw new FormatoMudou(`${ilegiveis} de ${lidos} anúncios do ${nome} não puderam ser lidos. O formato pode ter mudado.`);
+};
+
 /** O portal repete anúncios do Comprei. Neles a compra só acontece lá, então vale a oferta da fonte original. */
 export const ehDoComprei = (l: any): boolean =>
   (Array.isArray(l?.usuariovistorialotexstatusliberacaoextra) && l.usuariovistorialotexstatusliberacaoextra.some((x: any) => /comprei/i.test(x?.nm ?? ""))) || /comprei\.pgfn/i.test(String(l?.nm_descricao ?? ""));
 
 export function traduzirLote(l: any): ItemJudicial {
   const data = typeof l?.dt_fechamento === "string" ? new Date(l.dt_fechamento.replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00")) : null;
-  if (!l?.lote_id || !l.leilao_id || !l.nm_cidade || !l.nm_estado || typeof l.nm_titulo_lote !== "string" || !data || isNaN(+data)) throw new FormatoMudou("O formato da resposta do Leilões Judiciais mudou.");
+  if (!l?.lote_id || !l.leilao_id || !l.nm_cidade || !l.nm_estado || typeof l.nm_titulo_lote !== "string" || !("dt_fechamento" in l) || (data && isNaN(+data))) throw new FormatoMudou("O formato da resposta do Leilões Judiciais mudou.");
+  // Leilão ainda sem data marcada vem com a data vazia.
+  const quando = data?.toISOString() ?? null;
   const titulo = semHtml(l.nm_titulo_lote), completa = semHtml(l.nm_descricao), tudo = `${titulo}. ${completa}`;
   const processo = processoDe(tudo), extrajudicial = !processo && /extrajudicial|aliena[çc][ãa]o fiduci[áa]ria|9\.514/i.test(tudo);
   // No portal, "lance mínimo" é a avaliação, "lance inicial" é o mínimo de hoje, e o do segundo leilão é o da próxima etapa.
   const avaliacao = valor(l.vl_lanceminimo), atual = valor(l.vl_lanceinicial) ?? avaliacao, proximo = valor(l.vl_lanceinicialsegundoleilao);
   const etapas: EtapaVenda[] = proximo && atual && proximo < atual
-    ? [{ tipo: "1", data: data.toISOString(), minimo: atual }, { tipo: "2", data: null, minimo: proximo }]
-    : [{ tipo: "unica", data: data.toISOString(), minimo: atual }];
+    ? [{ tipo: "1", data: quando, minimo: atual }, { tipo: "2", data: null, minimo: proximo }]
+    : [{ tipo: "unica", data: quando, minimo: atual }];
   const anexo = (re: RegExp) => https((Array.isArray(l.anexos) ? l.anexos : []).find((a: any) => re.test(a?.nm ?? ""))?.nm_path_completo);
   const f = Array.isArray(l.fotos) ? l.fotos[0] : null, foto = f ? `${f.nm_path_incompleto}640x480/${f.nm_path}` : null;
   const local = enderecoDe(completa);
@@ -88,7 +95,7 @@ const LIMITE = 10;
 /** Uma busca por cidade, porque cada resposta traz no máximo 10 lotes. Lote vencido que ainda consta como aberto fica de fora. */
 export async function buscarJudiciais(cidades: Cidade[], comComprei: boolean, agora = new Date()) {
   const itens = new Map<string, ItemJudicial & { municipio: number }>(), falhas: number[] = [], cheias: string[] = [];
-  let vencidos = 0, repetidos = 0, seguidas = 0;
+  let vencidos = 0, repetidos = 0, seguidas = 0, ilegiveis = 0;
   const lidos = new Set<number>();
   for (const c of cidades) {
     try {
@@ -100,8 +107,10 @@ export async function buscarJudiciais(cidades: Cidade[], comComprei: boolean, ag
       for (const l of lotes) {
         if (l?.nm_estado !== c.uf || chaveNome(l.nm_cidade ?? "") !== chaveNome(c.nome) || lidos.has(l.lote_id)) continue;
         lidos.add(l.lote_id);
-        const i = traduzirLote(l);
-        if (+new Date(i.etapas[0].data!) < +agora) vencidos++;
+        let i: ItemJudicial;
+        try { i = traduzirLote(l); } catch { ilegiveis++; continue; }
+        const quando = i.etapas[0].data;
+        if (quando && +new Date(quando) < +agora) vencidos++;
         else if (comComprei && ehDoComprei(l)) repetidos++;
         else itens.set(i.codigo, { ...i, municipio: c.codigo });
       }
@@ -112,7 +121,8 @@ export async function buscarJudiciais(cidades: Cidade[], comComprei: boolean, ag
     }
     await dormir(PAUSA);
   }
-  return { lidos: lidos.size, itens: [...itens.values()], falhas, vencidos, repetidos, cheias };
+  conferirIlegiveis(ilegiveis, lidos.size, "Leilões Judiciais");
+  return { lidos: lidos.size, itens: [...itens.values()], falhas, vencidos, repetidos, cheias, ilegiveis };
 }
 
 // ---------- Comprei ----------
@@ -140,16 +150,20 @@ export function traduzirAnuncio(a: any): ItemJudicial {
   };
 }
 
-export async function buscarComprei(uf: string, agora = new Date()): Promise<{ lidos: number; itens: ItemJudicial[] }> {
+export async function buscarComprei(uf: string, agora = new Date()): Promise<{ lidos: number; itens: ItemJudicial[]; ilegiveis: number }> {
   if (!(uf in UFS)) throw new Error(`UF desconhecida no Comprei: ${uf}.`);
   const itens = new Map<string, ItemJudicial>();
-  let lidos = 0;
+  let lidos = 0, ilegiveis = 0;
   for (let n = 0; n < 40; n++) {
     const r = await pedir(`${COMPREI}/gateway/anuncio/publico?ufs%5B0%5D=${UFS[uf]}&vendedor=&disponivelProposta=false&page=${n}&size=50&sort=1`, { headers: { accept: "application/json" } });
     if (!Array.isArray(r?.content) || typeof r.last !== "boolean") throw new FormatoMudou("O formato da resposta do Comprei mudou.");
     lidos += r.content.length;
-    for (const a of r.content) { const i = traduzirAnuncio(a); if (!a.bemVendido && +new Date(i.etapas[0].data!) >= +agora) itens.set(i.codigo, i); }
-    if (r.last) return { lidos, itens: [...itens.values()] };
+    for (const a of r.content) {
+      let i: ItemJudicial;
+      try { i = traduzirAnuncio(a); } catch { ilegiveis++; continue; }
+      if (!a.bemVendido && +new Date(i.etapas[0].data!) >= +agora) itens.set(i.codigo, i);
+    }
+    if (r.last) { conferirIlegiveis(ilegiveis, lidos, "Comprei"); return { lidos, itens: [...itens.values()], ilegiveis }; }
     await dormir(PAUSA);
   }
   throw new FormatoMudou("O Comprei devolveu páginas demais.");

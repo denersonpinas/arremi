@@ -59,6 +59,7 @@ test("lote do Leilões Judiciais", () => {
   assert.deepEqual(segundo.etapas.map((e) => [e.tipo, e.minimo]), [["unica", 600000]]); assert.match(segundo.aviso!, /não informa o número do processo/);
   assert.equal(traduzirLote(lote({ fotos: [{ nm_path: "x.jpg", nm_path_incompleto: "https://outro.com/" }] })).foto, null);
   assert.equal(ehDoComprei(lote({ usuariovistorialotexstatusliberacaoextra: [{ nm: "Comprei" }] })), true); assert.equal(ehDoComprei(lote()), false);
+  assert.equal(traduzirLote(lote({ dt_fechamento: null })).etapas[0].data, null, "leilão ainda sem data");
   assert.throws(() => traduzirLote({ lote_id: 1 }), /formato/);
 });
 
@@ -98,7 +99,7 @@ test("coleta: detalhe uma vez, repetido e vencido ficam de fora", async () => {
   const c = await um("700001");
   assert.equal(c.processo, PROCESSO); assert.equal(c.vara, "01 Vara Federal"); assert.match(c.regra_dividas, /AV-4/); assert.equal(c.municipio, 3543907);
 
-  lotes = [lote(), lote({ lote_id: 900002, dt_fechamento: "2020-01-01 10:00:00-03" }), lote({ lote_id: 900003, usuariovistorialotexstatusliberacaoextra: [{ nm: "Comprei" }] }), lote({ lote_id: 900004, nm_cidade: "Outra" }),
+  lotes = [lote(), lote({ lote_id: 900006, dt_fechamento: "quebrada" }), lote({ lote_id: 900002, dt_fechamento: "2020-01-01 10:00:00-03" }), lote({ lote_id: 900003, usuariovistorialotexstatusliberacaoextra: [{ nm: "Comprei" }] }), lote({ lote_id: 900004, nm_cidade: "Outra" }),
     lote({ lote_id: 900005, nm_titulo_lote: "50% de Casa c/ 100m²", vl_lanceinicial: "300000.00", vl_lanceinicialsegundoleilao: null })];
   const r = await coletarJudiciais(db, "manual");
   assert.equal(r.novos, 2); assert.match(r.mensagem!, /1 com data vencida.*1 já vêm do Comprei/);
@@ -121,7 +122,9 @@ test("coleta: correção da equipe fica, preço novo da fonte entra", async () =
 });
 
 test("coleta: some da fonte encerra, recusa não apaga nada", async () => {
-  lotes = [lotes[0]];
+  lotes = Array.from({ length: 5 }, (_, n) => lote({ lote_id: 1000 + n, dt_fechamento: "quebrada" }));
+  await assert.rejects(coletarJudiciais(db, "manual"), /formato pode ter mudado/);
+  lotes = [lote({ vl_lanceinicial: "600000.00" })];
   assert.equal((await coletarJudiciais(db, "manual")).encerrados, 1);
   recusa = true;
   await assert.rejects(coletarJudiciais(db, "manual"), /recusou/);
