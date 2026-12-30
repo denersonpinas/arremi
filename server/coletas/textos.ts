@@ -42,6 +42,7 @@ const area = (s: string, antes: string): number | null => {
 };
 /** Só usa medida que o texto diz o que é. O título vale mais, porque a descrição cita cômodos, vizinhos e área comum. */
 export function areasDe(titulo: string, descricao: string) {
+  [titulo, descricao] = [titulo, descricao].map((s) => s.replace(/\baprox(?:imadamente)?\.?\s*/gi, ""));
   const achar = (antes: string) => area(titulo, antes) ?? area(descricao, antes);
   return {
     area_terreno: achar(String.raw`(?:terrenos?|glebas?(?: de terras?)?|lote)\b[^.;\d²]{0,40}`),

@@ -31,6 +31,7 @@ test("anúncio em texto livre", () => {
   assert.equal(matriculaDe("Imóvel matriculado sob o n.º 36.753 no Oficial"), "36.753");
   assert.deepEqual(areasDe("Sala Comercial c/ 62,10m² - Rio Claro/SP", ""), { area_terreno: null, area_privativa: 62.1, area_total: null });
   assert.deepEqual(areasDe("16,67% Sobrado - 348,78m² - Terreno - 576m²", ""), { area_terreno: 576, area_privativa: 348.78, area_total: null });
+  assert.equal(areasDe("Terreno c/ aprox. 5.162,50m²", "").area_terreno, 5162.5);
   assert.equal(areasDe("Casa/Edícula - Terreno c/ 170m²", "").area_privativa, null, "a medida do terreno não vira a da casa");
   assert.equal(tipoDe("Galpão industrial - Terreno 1.000,90m²"), "Comercial"); assert.equal(tipoDe("Direitos - Apart. 402 - Vaga"), "Apartamento");
   assert.equal(tipoDe("Vaga de Garagem no Edifício"), "Outro"); assert.equal(tipoDe("Terreno em Casa Branca/SP"), "Terreno"); assert.equal(tipoDe("Imóvel", "Casas"), "Casa");
