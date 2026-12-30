@@ -13,6 +13,7 @@ import { FormatoMudou, AcessoRecusado, lerDetalheCaixa } from "./coletas/caixa.t
 import { FOTOS_PORTAL } from "./coletas/judiciais.ts";
 import { previaCaixa, gravarCaixa, coletarCaixa, coletarComprei, coletarJudiciais, coletarPncp } from "./coletas/gravar.ts";
 import { PREMISSAS_PADRAO, type Ajustes, type Premissas } from "../shared/calculo.ts";
+import { LIMITES } from "../shared/custo.ts";
 import { FUNIL, MODALIDADES, MOTIVOS_DESCARTE, PERFIS, type EtapaFunil, type EtapaVenda, type Perfil } from "../shared/tipos.ts";
 import { criarPesquisa, ehPdf, type Pecas } from "./juridico/pesquisa.ts";
 import { SITUACOES_VERIFICACAO, VERIFICACOES } from "../shared/juridico.ts";
@@ -383,6 +384,12 @@ export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partia
     return a;
   }
 
+  function lerSimulacao(v: any) {
+    const s: Record<string, number> = {};
+    for (const [k, [min, max]] of Object.entries(LIMITES)) { const n = num(v?.[k], "simulação", min, max); if (n != null) s[k] = n; }
+    return s;
+  }
+
   api.patch("/ofertas/:id/analise", async (c) => {
     exigir(c, "admin", "analista");
     const id = idDe(c), u = c.get("usuario"), b = await corpo(c);
@@ -394,10 +401,10 @@ export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partia
     const campos: Record<string, (v: any) => unknown> = {
       responsavel_id: (v) => num(v, "responsável"), prazo: (v) => dia(v, "prazo"), edital_lido: (v) => v === true, matricula_lida: (v) => v === true,
       dividas: (v) => num(v, "dívidas"), ocupacao: (v) => (["desocupado", "ocupado"].includes(v) ? v : null), preco_m2: (v) => num(v, "preço por m²", 1, 1e6),
-      ajustes: (v) => JSON.stringify(lerAjustes(v)),
+      ajustes: (v) => JSON.stringify(lerAjustes(v)), simulacao: (v) => JSON.stringify(lerSimulacao(v)),
     };
     const vals: unknown[] = [id, u.id], sets: string[] = [];
-    for (const [k, fn] of Object.entries(campos)) if (k in b) { vals.push(fn(b[k])); sets.push(`${k}=$${vals.length}${k === "ajustes" ? "::text::jsonb" : ""}`); }
+    for (const [k, fn] of Object.entries(campos)) if (k in b) { vals.push(fn(b[k])); sets.push(`${k}=$${vals.length}${k === "ajustes" || k === "simulacao" ? "::text::jsonb" : ""}`); }
     if (!sets.length) throw new Erro(422, "Nada para salvar.");
     if (b.responsavel_id && !(await db.q("SELECT 1 FROM usuario WHERE id=$1 AND ativo AND perfil<>'leitor'", [b.responsavel_id])).length) throw new Erro(422, "Responsável inválido.");
     await db.q(`UPDATE analise SET ${sets.join(",")}, atualizado_por=$2, atualizado_em=now() WHERE oferta_id=$1`, vals);

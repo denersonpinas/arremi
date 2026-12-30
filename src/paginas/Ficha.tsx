@@ -4,6 +4,7 @@ import { data, dataHora, inteiro, km, m2, NAO_INFORMADO, numero, relativo, titul
 import { FUNIL, type EtapaVenda } from "../../shared/tipos.ts";
 import { api, useAcao, useDados } from "../api.ts";
 import { Dupla, Erro, Estado, Foto, Janela, Matricula, MoverEtapa, NOME_ETAPA, nomeOferta, Num, Origem, Parcial, pct, Prazo, reais, Selo, useUsuario } from "../ui.tsx";
+import { Custo } from "./Custo.tsx";
 import { Juridico } from "./Juridico.tsx";
 import { EscolheCidade } from "./Leiloes.tsx";
 
@@ -30,7 +31,7 @@ export function Ficha() {
   const { dados: d, erro, carregando, recarregar } = useDados<any>(`/ofertas/${id}`);
   const [detalhe, setDetalhe] = useState(false);
   const [busca, setBusca] = useSearchParams();
-  const juridico = busca.get("aba") === "juridico";
+  const aba = ["juridico", "custo"].find((x) => x === busca.get("aba")) ?? "";
   const acao = useAcao();
   if (!d) return <Estado erro={erro} carregando={carregando} tentar={recarregar} />;
   const o = d.oferta, a = d.analise ?? {}, edita = u.perfil !== "leitor";
@@ -52,8 +53,8 @@ export function Ficha() {
       {!!d.repetidas?.length && <p className="notice info">A mesma matrícula aparece em {d.repetidas.map((x: any, i: number) => <span key={x.id}>{i ? ", " : ""}<Link to={`/leiloes/${x.id}`}>{x.fonte}, {reais(x.preco)}</Link></span>)}. Compare antes de decidir.</p>}
       {falta2 && o.ativa && <div className="notice row" style={{ justifyContent: "space-between" }}><span>A lista só traz o 1º leilão. O 2º costuma ser mais barato e muda o resultado.</span>{edita && <button className="btn" onClick={() => setDetalhe(true)}>Ler 2º leilão</button>}</div>}
       <Erro>{acao.erro}</Erro>
-      <nav className="abas" aria-label="Partes da ficha">{([["", "Imóvel"], ["juridico", "Jurídico e débitos"]] as const).map(([k, n]) => <button key={k} className={(k === "juridico") === juridico ? "on" : ""} aria-current={(k === "juridico") === juridico ? "page" : undefined} onClick={() => setBusca(k ? { aba: k } : {}, { replace: true })}>{n}</button>)}</nav>
-      {juridico ? <Juridico key={o.id} o={o} dividas={a.dividas ?? null} aoMudar={recarregar} /> : <div className="main-side">
+      <nav className="abas" aria-label="Partes da ficha">{([["", "Imóvel"], ["custo", "Custo de aquisição"], ["juridico", "Jurídico e débitos"]] as const).map(([k, n]) => <button key={k} className={k === aba ? "on" : ""} aria-current={k === aba ? "page" : undefined} onClick={() => setBusca(k ? { aba: k } : {}, { replace: true })}>{n}</button>)}</nav>
+      {aba === "custo" ? <Custo key={o.id} d={d} aoSalvar={recarregar} /> : aba === "juridico" ? <Juridico key={o.id} o={o} dividas={a.dividas ?? null} aoMudar={recarregar} /> : <div className="main-side">
         <div className="col" style={{ gap: 16 }}>
           <section className="card"><div className="ch"><h2>Etapas da venda</h2>{edita && <button className="btn" onClick={() => setDetalhe(true)}>Completar dados</button>}</div>
             {d.etapas.length ? <div className="etapas">{d.etapas.map((e: EtapaVenda) => <div key={e.tipo} className={e.tipo === o.etapa_preco ? "usa" : ""}><span>{e.tipo === "unica" ? o.modalidade : NOME_ETAPA[e.tipo]}</span><b>{reais(e.minimo)}</b><span className="muted">{e.data ? `${dataHora(e.data)}, ${relativo(e.data)}` : "Data não informada na lista"}</span></div>)}</div> : <p className="muted">Nenhuma etapa informada.</p>}

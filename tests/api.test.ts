@@ -126,6 +126,10 @@ test("funil exige apuração e aprovação do administrador", async () => {
   for (const n of [1, 2, 3]) await analista("POST", `/ofertas/${ap}/comparaveis`, { endereco: `Rua ${n}`, area: 43, preco: 160000 });
   assert.equal((await mover(admin, { etapa: "aprovado", lance_aprovado: 100000 })).s, 200);
   assert.equal((await analista("PATCH", `/ofertas/${ap}/analise`, { preco_m2: 9000 })).s, 403);
+  // A simulação de custo não mexe nos números aprovados: continua livre, com limites e só com campos conhecidos.
+  assert.equal((await analista("PATCH", `/ofertas/${ap}/analise`, { simulacao: { itbi: 0.02, registro: 3000, invasor: 1 } })).s, 200);
+  assert.deepEqual((await analista("GET", `/ofertas/${ap}`)).b.analise.simulacao, { itbi: 0.02, registro: 3000 });
+  assert.equal((await analista("PATCH", `/ofertas/${ap}/analise`, { simulacao: { itbi: 5 } })).s, 422);
   assert.equal((await mover(admin, { etapa: "lance", lance_valor: 100001, lance_data: "2099-01-25" })).s, 422);
   assert.equal((await mover(admin, { etapa: "lance", lance_valor: 99000, lance_data: "2099-01-25" })).s, 200);
 });
