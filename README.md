@@ -63,6 +63,7 @@ Os números mudam na tela **Premissas**.
 | `npm run job -- pncp` | Coleta o PNCP |
 | `npm run job -- municipios` | Atualiza municípios e distâncias |
 | `npm run job -- recalcular` | Recalcula os selos |
+| `npm run job -- enviar` | Copia o banco local para o Postgres de `DESTINO_URL` |
 | `npm run job -- localizar` | Põe no mapa os imóveis ainda sem posição |
 
 Com o banco embutido, desligue o servidor antes de usar `npm run job`.
@@ -84,17 +85,27 @@ O banco fica em `.data/pg`. Para fazer backup, desligue o servidor e copie a pas
 - A posição no mapa vem do cadastro aberto de endereços do IBGE (CNEFE 2022), baixado por cidade depois de cada lista nova. Quando o número ou a rua não são achados, o ponto fica na rua, no bairro ou no centro da cidade, e a tela avisa.
 - Ainda não existem: Agenda, Municípios, Cadastrar leilão, Comparar, avisos por e-mail e Carteira.
 
-## Antes de colocar na internet
+## Na Vercel
 
-1. Informe `DATABASE_URL` com um Postgres. Esse caminho está no código, mas **ainda não foi testado**.
-2. Defina `APP_URL` com `https://` e `EXIGIR_2FA=true`.
-3. Configure backup do banco.
-4. Peça autorização à Caixa para o uso dos dados.
+Cada envio para a branch `main` publica a ferramenta. `npm run build:vercel` monta as telas e uma função para a API, na região de São Paulo.
+
+1. Na Vercel, abra o projeto, entre em **Storage** e crie um Postgres (Neon) em São Paulo. Isso preenche `DATABASE_URL`.
+2. Em **Settings, Environment Variables**, crie `CRON_SECRET` com um texto longo e aleatório. Sem ele, a coleta diária não roda.
+3. No computador, desligue a ferramenta, ponha o endereço do banco novo em `DESTINO_URL`, no arquivo `.env`, e rode `npm run job -- enviar`. Vão usuários, análises e histórico. Só funciona com o banco de destino vazio.
+4. Publique de novo e entre com o mesmo e-mail e senha.
+
+O que muda na internet:
+
+- A verificação em duas etapas é obrigatória e o primeiro acesso é bloqueado, para ninguém virar administrador antes de você.
+- Cada tarefa tem até 5 minutos. A posição no mapa de uma lista grande pode levar mais de um dia para completar.
+- PDF enviado pela tela pode ter até 4,5 MB. A lista da Caixa em CSV é compactada antes de ir.
+- O limite de tentativas de senha vale por cópia da função, e não para todas juntas.
+- Peça autorização à Caixa para o uso dos dados e configure backup do banco.
 
 ## Organização
 
 - `shared/calculo.ts`: a única fórmula de margem, usada na tela e no servidor.
-- `server/`: API, login, coletas e recálculo.
+- `server/`: API, login, coletas e recálculo. `server/vercel.ts` é a entrada na Vercel.
 - `server/juridico/`: leitura da matrícula e pesquisa de processos.
 - `src/`: telas. `src/ds.css` vem do design system do Radar de Licitações.
 - `db/`: estrutura do banco.

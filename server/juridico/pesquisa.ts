@@ -19,7 +19,7 @@ async function baixar(url: string): Promise<Uint8Array> {
 }
 export const ehPdf = (b: Uint8Array) => Buffer.from(b.subarray(0, 1024)).includes("%PDF-");
 
-export function criarPesquisa(db: Db, pecas: Partial<Pecas> = {}) {
+export function criarPesquisa(db: Db, pecas: Partial<Pecas> = {}, segurar: (p: Promise<unknown>) => void = () => {}) {
   const p: Pecas = { baixar, ler: lerPdf, buscar: buscarDjen, ...pecas };
   let fila: Promise<unknown> = Promise.resolve();
 
@@ -65,6 +65,7 @@ export function criarPesquisa(db: Db, pecas: Partial<Pecas> = {}) {
       if (!r.length) return false;
       await db.q("DELETE FROM consulta_djen WHERE oferta_id=$1", [o.id]);
       fila = fila.then(() => rodar(o, pdf)).catch((e) => console.error("Matrícula:", (e as Error).message));
+      segurar(fila);
       return true;
     },
     async ver(id: number) {

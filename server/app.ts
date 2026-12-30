@@ -1,4 +1,5 @@
 // API da ferramenta. Toda permissão é conferida aqui, no servidor, e não apenas escondida na tela.
+import { gunzipSync } from "node:zlib";
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { secureHeaders } from "hono/secure-headers";
@@ -22,9 +23,11 @@ class Erro extends Error {
 type Vars = { Variables: { usuario: auth.Usuario } };
 type C = Context<Vars>;
 
-const HTTPS = (process.env.APP_URL ?? "").startsWith("https://");
+const NUVEM = !!process.env.VERCEL;
+const ENDERECO = process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3200");
+const HTTPS = NUVEM || ENDERECO.startsWith("https://");
 const COOKIE = HTTPS ? "__Host-sessao" : "sessao";
-const exige2fa = () => process.env.EXIGIR_2FA === "true";
+const exige2fa = () => NUVEM || process.env.EXIGIR_2FA === "true";
 
 const num = (v: unknown, nome: string, min = 0, max = 1e12): number | null => {
   if (v === null || v === undefined || v === "") return null;
@@ -43,8 +46,8 @@ const urlOk = (v: unknown): string | null => {
   return t;
 };
 
-/** aposLista roda depois que uma lista nova é gravada, sem segurar a resposta. */
-export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partial<Pecas> = {}) {
+/** segurar mantém viva, na nuvem, uma tarefa que continua depois da resposta. aposLista roda depois que uma lista nova é gravada, sem segurar a resposta. */
+export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partial<Pecas> = {}, segurar: (p: Promise<unknown>) => void = () => {}) {
   const app = new Hono<Vars>();
   app.use(secureHeaders({
     contentSecurityPolicy: {
@@ -77,6 +80,12 @@ export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partia
     if (!b || typeof b !== "object") throw new Erro(400, "Pedido inválido.");
     return b;
   };
+  /** Arquivo enviado. A tela compacta os grandes, porque a Vercel recusa pedidos acima de 4,5 MB. */
+  const arquivo = async (c: C): Promise<Uint8Array> => {
+    const b = new Uint8Array(await c.req.arrayBuffer());
+    if (b[0] !== 0x1f || b[1] !== 0x8b) return b;
+    try { return new Uint8Array(gunzipSync(b, { maxOutputLength: 60 * 1024 * 1024 })); } catch { throw new Erro(422, "O arquivo está corrompido ou é grande demais."); }
+  };
   const registrar = (usuario: number | null, acao: string, alvo?: string | number | null, dados?: unknown) =>
     db.q("INSERT INTO registro (usuario_id,acao,alvo,dados) VALUES ($1,$2,$3,$4::text::jsonb)", [usuario, acao, alvo == null ? null : String(alvo), dados ? JSON.stringify(dados) : null]);
   const gravarCookie = (c: C, s: { token: string; segundos: number }) =>
@@ -86,10 +95,12 @@ export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partia
   api.get("/sessao", async (c) => {
     const s = await auth.lerSessao(db, getCookie(c, COOKIE));
     const [{ n }] = await db.q<{ n: number }>("SELECT count(*)::int n FROM usuario");
-    return c.json({ usuario: s?.etapa === "ok" ? s.usuario : null, falta2fa: s?.etapa === "2fa", primeiroAcesso: n === 0, exige2fa: exige2fa() });
+    return c.json({ usuario: s?.etapa === "ok" ? s.usuario : null, falta2fa: s?.etapa === "2fa", primeiroAcesso: n === 0 && !NUVEM, exige2fa: exige2fa() });
   });
 
   api.post("/primeiro-acesso", async (c) => {
+    // Na internet, qualquer um poderia chegar antes. Lá, o administrador vem com o banco enviado deste computador.
+    if (NUVEM) throw new Erro(403, "O primeiro acesso é feito no computador, antes de enviar o banco.");
     const b = await corpo(c);
     const nome = txt(b.nome, 100), email = txt(b.email, 200)?.toLowerCase();
     if (!nome || !email || !/^\S+@\S+\.\S+$/.test(email)) throw new Erro(422, "Informe nome e e-mail válidos.");
@@ -431,12 +442,12 @@ export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partia
   });
 
   // ---------- jurídico e débitos ----------
-  const pesquisa = criarPesquisa(db, pecas);
+  const pesquisa = criarPesquisa(db, pecas, segurar);
   api.get("/ofertas/:id/juridico", async (c) => { const id = idDe(c); await oferta(id); return c.json(await pesquisa.ver(id)); });
   // Sem corpo, baixa a matrícula da Caixa. Com corpo, lê o PDF enviado.
   api.post("/ofertas/:id/juridico/pesquisar", async (c) => {
     exigir(c, "admin", "analista");
-    const o = await oferta(idDe(c)), u = c.get("usuario"), b = new Uint8Array(await c.req.arrayBuffer());
+    const o = await oferta(idDe(c)), u = c.get("usuario"), b = await arquivo(c);
     if (b.length && !ehPdf(b)) throw new Erro(422, "O arquivo precisa ser um PDF.");
     if (!b.length && !urlDaMatricula(o)) throw new Erro(422, "Esta fonte não publica a matrícula. Baixe dos anexos do edital e envie o PDF.");
     if (!(await pesquisa.pedir(o, u.id, b.length ? b : null))) throw new Erro(409, "A pesquisa deste imóvel já está em andamento.");
@@ -558,7 +569,7 @@ export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partia
          WHERE m.monitorado OR m.dist_km <= $1 GROUP BY m.codigo HAVING m.monitorado OR count(o.id)>0 ORDER BY m.dist_km`, [p.raioKm]),
     });
   });
-  const bytesDe = async (c: C) => { const b = new Uint8Array(await c.req.arrayBuffer()); if (!b.length) throw new Erro(422, "O arquivo está vazio."); return b; };
+  const bytesDe = async (c: C) => { const b = await arquivo(c); if (!b.length) throw new Erro(422, "O arquivo está vazio."); return b; };
   api.post("/fontes/caixa/previa", async (c) => { exigir(c, "admin"); return c.json(await previaCaixa(db, await bytesDe(c))); });
   api.post("/fontes/caixa/gravar", async (c) => {
     exigir(c, "admin");
@@ -628,7 +639,7 @@ export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partia
   const novoConvite = async (id: number) => {
     const t = auth.novoToken();
     await db.q("UPDATE usuario SET convite_hash=$2, convite_expira=now()+interval '3 days' WHERE id=$1", [id, auth.hashToken(t)]);
-    return `${process.env.APP_URL || "http://localhost:3200"}/convite#${t}`;
+    return `${ENDERECO}/convite#${t}`;
   };
   api.post("/equipe", async (c) => {
     exigir(c, "admin");

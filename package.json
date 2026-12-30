@@ -5,7 +5,7 @@
   "description": "Ferramenta interna de busca e análise de leilões de imóveis.",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "tsx server/dev.ts",
@@ -13,7 +13,8 @@
     "start": "tsx server/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "job": "tsx server/cli.ts"
+    "job": "tsx server/cli.ts",
+    "build:vercel": "tsx scripts/vercel.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
@@ -22,6 +23,7 @@
     "@hono/node-server": "^2.2.0",
     "@napi-rs/canvas": "^1.2.1",
     "@tesseract.js-data/por": "^1.0.0",
+    "@vercel/functions": "^4.0.9",
     "croner": "^11.2.1",
     "hono": "^5.0.6",
     "maplibre-gl": "^6.23.1",
@@ -34,12 +36,15 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite-socket": "^0.3.5",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@vercel/nft": "^1.11.23",
     "@vitejs/plugin-react": "^6.4.0",
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"

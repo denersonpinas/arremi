@@ -5,12 +5,14 @@ export class ErroApi extends Error {
 }
 export async function api<T = any>(metodo: string, url: string, corpo?: unknown): Promise<T> {
   const binario = corpo instanceof Blob;
+  // A Vercel recusa pedidos acima de 4,5 MB. A lista em CSV encolhe umas dez vezes.
+  if (corpo instanceof Blob && corpo.size > 4e6 && corpo.type !== "application/pdf") corpo = await new Response(corpo.stream().pipeThrough(new CompressionStream("gzip"))).blob();
   let r: Response;
   try {
     r = await fetch(`/api${url}`, {
       method: metodo,
       headers: { "x-achei": "1", ...(corpo && !binario ? { "content-type": "application/json" } : {}) },
-      body: corpo == null ? undefined : binario ? corpo : JSON.stringify(corpo),
+      body: corpo == null ? undefined : corpo instanceof Blob ? corpo : JSON.stringify(corpo),
     });
   } catch {
     throw new ErroApi("Sem conexão com o servidor. Confira se ele está no ar.", 0);
@@ -18,7 +20,7 @@ export async function api<T = any>(metodo: string, url: string, corpo?: unknown)
   const d = await r.json().catch(() => null);
   if (!r.ok) {
     if (r.status === 401 && !url.startsWith("/entrar") && url !== "/sessao") location.assign("/entrar");
-    throw new ErroApi(d?.erro ?? "Algo deu errado. Tente de novo.", r.status);
+    throw new ErroApi(d?.erro ?? (r.status === 413 ? "Arquivo grande demais. Na internet o limite é de 4,5 MB." : "Algo deu errado. Tente de novo."), r.status);
   }
   return d;
 }
