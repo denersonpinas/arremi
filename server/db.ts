@@ -85,13 +85,6 @@ async function migrar(db: Db) {
 
 export const urlDoBanco = () => process.env.DATABASE_URL || process.env.POSTGRES_URL || "";
 
-/** Abre um Postgres pelo endereço, com a estrutura em dia. */
-export async function abrirRemoto(url: string): Promise<Db> {
-  const db = await abrirPostgres(url);
-  await migrar(db);
-  return db;
-}
-
 /** "memoria" abre um banco descartável, usado nos testes. */
 export async function abrirBanco(onde?: "memoria"): Promise<Db> {
   if (onde === "memoria" && process.env.TESTE_DATABASE_URL) {

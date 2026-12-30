@@ -63,7 +63,6 @@ Os números mudam na tela **Premissas**.
 | `npm run job -- pncp` | Coleta o PNCP |
 | `npm run job -- municipios` | Atualiza municípios e distâncias |
 | `npm run job -- recalcular` | Recalcula os selos |
-| `npm run job -- enviar` | Copia o banco local para o Postgres de `DESTINO_URL` |
 | `npm run job -- localizar` | Põe no mapa os imóveis ainda sem posição |
 
 Com o banco embutido, desligue o servidor antes de usar `npm run job`.
@@ -91,8 +90,9 @@ Cada envio para a branch `main` publica a ferramenta. `npm run build:vercel` mon
 
 1. Na Vercel, abra o projeto, entre em **Storage** e crie um Postgres (Neon) em São Paulo. Isso preenche `DATABASE_URL`.
 2. Em **Settings, Environment Variables**, crie `CRON_SECRET` com um texto longo e aleatório. Sem ele, a coleta diária não roda.
-3. No computador, desligue a ferramenta, ponha o endereço do banco novo em `DESTINO_URL`, no arquivo `.env`, e rode `npm run job -- enviar`. Vão usuários, análises e histórico. Só funciona com o banco de destino vazio.
-4. Publique de novo e entre com o mesmo e-mail e senha.
+3. Publique de novo.
+
+Senhas e endereços ficam só nas variáveis da Vercel. Não os coloque em arquivos do projeto: o `.env` local serve apenas para a cópia do computador, que usa o banco embutido e não precisa de senha.
 
 O que muda na internet:
 
