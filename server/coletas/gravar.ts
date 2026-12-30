@@ -234,9 +234,10 @@ async function gravarJudicial(db: Db, fonte: "judiciais" | "comprei", nome: stri
   const atuais = await db.q<{ id: number; codigo: string; ativa: boolean; municipio: number | null; preco_lista: number | null; etapas_fonte: string | null }>(
     "SELECT id,codigo,ativa,municipio,preco_lista,etapas_fonte FROM oferta WHERE fonte=$1", [fonte]);
   const abertas = atuais.filter((o) => o.ativa && !(o.municipio && naoConsultadas.includes(o.municipio)));
-  // As listas são pequenas: em vez dos 20 imóveis exigidos nas outras fontes, uma resposta vazia já é suspeita.
-  if ((!itens.length && abertas.length >= 5) || (abertas.length >= 20 && itens.length < abertas.length * (1 - QUEDA_MAX))) {
-    throw new Error(`${nome} trouxe ${itens.length} imóveis, contra ${abertas.length} antes. A queda passa de 30%, então nada foi gravado.`);
+  // Leilão que já passou some mesmo, e vários terminam no mesmo dia: só conta quem ainda deveria estar na lista.
+  const esperados = abertas.filter((o) => { const d = o.etapas_fonte && JSON.parse(o.etapas_fonte)[0]?.data; return !d || +new Date(d) > Date.now(); }).length;
+  if ((!itens.length && esperados >= 5) || (esperados >= 20 && itens.length < esperados / 2)) {
+    throw new Error(`${nome} trouxe ${itens.length} imóveis, contra ${esperados} que ainda deveriam estar abertos. Por segurança, nada foi gravado.`);
   }
   const por = new Map(atuais.map((o) => [o.codigo, o]));
   const ms: Mudanca[] = [], ids: number[] = [];

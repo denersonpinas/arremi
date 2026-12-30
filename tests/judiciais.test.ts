@@ -103,7 +103,8 @@ test("coleta: detalhe uma vez, repetido e vencido ficam de fora", async () => {
   lotes = [lote(), lote({ lote_id: 900006, dt_fechamento: "quebrada" }), lote({ lote_id: 900002, dt_fechamento: "2020-01-01 10:00:00-03" }), lote({ lote_id: 900003, usuariovistorialotexstatusliberacaoextra: [{ nm: "Comprei" }] }), lote({ lote_id: 900007 }), lote({ lote_id: 900004, nm_cidade: "Outra" }),
     lote({ lote_id: 900005, nm_titulo_lote: "50% de Casa c/ 100m²", vl_lanceinicial: "300000.00", vl_lanceinicialsegundoleilao: null })];
   const r = await coletarJudiciais(db, "manual");
-  assert.equal(r.novos, 2); assert.match(r.mensagem!, /1 com data vencida.*1 já vêm do Comprei/);
+  assert.equal(r.novos, 2); assert.match(r.mensagem!, /1 com data vencida.*1 já vêm do Comprei.*1 anúncios iguais/);
+  lotes = lotes.filter((l) => l.lote_id !== 900007);
   const parte = await um("900005");
   assert.equal(parte.selo, "atencao"); assert.match(parte.motivo, /50% do imóvel/);
 });
@@ -132,4 +133,12 @@ test("coleta: some da fonte encerra, recusa não apaga nada", async () => {
   assert.equal((await um("900001")).ativa, true);
   assert.equal((await db.q("SELECT situacao FROM coleta ORDER BY id DESC LIMIT 1"))[0].situacao, "recusada");
   recusa = false;
+});
+test("coleta: lista pela metade não grava, mas leilões que terminaram juntos não travam", async () => {
+  lotes = Array.from({ length: 6 }, (_, n) => lote({ lote_id: 5000 + n, nm_titulo_lote: `Casa ${n}` }));
+  await coletarJudiciais(db, "manual");
+  lotes = [];
+  await assert.rejects(coletarJudiciais(db, "manual"), /nada foi gravado/);
+  await db.q("UPDATE oferta SET etapas_fonte=replace(etapas_fonte,'2099-','2020-') WHERE fonte='judiciais'");
+  assert.equal((await coletarJudiciais(db, "manual")).encerrados, 6);
 });
