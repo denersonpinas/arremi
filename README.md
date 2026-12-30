@@ -50,8 +50,8 @@ Os números mudam na tela **Premissas**.
 
 - **Caixa**: o site usa proteção contra robôs e recusou o acesso automático. A ferramenta não tenta contornar. O caminho é o envio manual do CSV.
 - **PNCP**: coleta diária às 5h (horário de Brasília) enquanto o servidor estiver ligado. O preço mínimo e o local do imóvel costumam estar só no edital.
-- **Leilões Judiciais**: API pública do portal, com uma busca por dia em cada cidade monitorada. Cobre os leiloeiros parceiros, e não todos os leilões da Justiça. Lote com data vencida e anúncio repetido do Comprei ficam de fora.
-- **Comprei (PGFN)**: venda direta judicial de bens com dívida federal. Traz o estado todo. Processo, vara e gravames são lidos uma vez por imóvel, só nas cidades monitoradas. A API não é documentada e pode mudar.
+- **Leilões Judiciais**: API pública do portal, com uma busca por dia em cada cidade até uma vez e meia o raio, mais as incluídas à parte. Cobre os leiloeiros parceiros, e não todos os leilões da Justiça. Lote com data vencida e anúncio repetido do Comprei ficam de fora.
+- **Comprei (PGFN)**: venda direta judicial de bens com dívida federal. Traz o estado todo. Processo, vara e gravames são lidos uma vez por imóvel, só nessas mesmas cidades. A API não é documentada e pode mudar.
 - **Imóveis da União**: o termo de uso proíbe robôs. Há só o link.
 
 ## Comandos

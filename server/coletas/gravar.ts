@@ -281,15 +281,15 @@ async function gravarJudicial(db: Db, fonte: "judiciais" | "comprei", nome: stri
   return { novos, alterados: new Set(ms.map((m) => m.oferta_id)).size, encerrados: sairam.length };
 }
 
-/** As mesmas cidades da tela de Fontes: dentro do raio, mais as incluídas à parte. */
+/** Cidades incluídas à parte e as que ficam até uma vez e meia o raio, para a lista ainda ter o que mostrar se o raio aumentar (Ribeirão Preto fica a pouco mais de 100 km). */
 async function cidadesAcompanhadas(db: Db): Promise<Cidade[]> {
-  const cs = await db.q<Cidade>("SELECT codigo,nome,uf FROM municipio WHERE monitorado OR dist_km <= $1 ORDER BY dist_km NULLS LAST, codigo", [(await lerPremissas(db)).raioKm]);
+  const cs = await db.q<Cidade>("SELECT codigo,nome,uf FROM municipio WHERE monitorado OR dist_km <= $1 ORDER BY dist_km NULLS LAST, codigo", [(await lerPremissas(db)).raioKm * 1.5]);
   if (!cs.length) throw new Error("Nenhuma cidade no raio. Carregue os municípios antes de coletar.");
   return cs;
 }
 
 export async function coletarJudiciais(db: Db, origem: "manual" | "automática") {
-  return comRegistro(db, "judiciais", origem, "Cidades monitoradas", async () => {
+  return comRegistro(db, "judiciais", origem, "Cidades monitoradas e vizinhas", async () => {
     const cidades = await cidadesAcompanhadas(db);
     // Só dá para deixar de lado o anúncio repetido se a fonte original estiver em dia.
     const [c] = await db.q<{ ok: boolean }>("SELECT ativa AND EXISTS (SELECT 1 FROM coleta WHERE fonte='comprei' AND situacao='ok' AND inicio > now() - interval '3 days') ok FROM fonte WHERE id='comprei'");
@@ -323,6 +323,6 @@ export async function coletarComprei(db: Db, origem: "manual" | "automática") {
       try { itens[n] = { ...(await detalharAnuncio(i)), municipio: i.municipio }; } catch { if (++semDetalhe >= 3) break; }
     }
     const g = await gravarJudicial(db, "comprei", "O Comprei", itens, []);
-    return { lidos, ...g, mensagem: `${itens.length} imóveis à venda, ${itens.filter((i) => i.municipio && perto.has(i.municipio)).length} nas cidades monitoradas${semDetalhe ? `; ${semDetalhe} páginas sem processo lido, nova tentativa amanhã` : ""}` };
+    return { lidos, ...g, mensagem: `${itens.length} imóveis à venda, ${itens.filter((i) => i.municipio && perto.has(i.municipio)).length} nas cidades monitoradas e vizinhas${semDetalhe ? `; ${semDetalhe} páginas sem processo lido, nova tentativa amanhã` : ""}` };
   });
 }
