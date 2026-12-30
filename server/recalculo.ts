@@ -11,14 +11,14 @@ export const areaUtil = (o: { tipo: string; area_privativa: number | null; area_
   (o.tipo === "Terreno" ? o.area_terreno : null) || o.area_privativa || o.area_total || o.area_terreno || null;
 
 type LinhaCalc = {
-  id: number; modalidade: string | null; tipo: string; avaliacao: number | null; gravame: boolean | null;
+  id: number; modalidade: string | null; tipo: string; avaliacao: number | null; gravame: boolean | null; parcial: string | null;
   area_total: number | null; area_privativa: number | null; area_terreno: number | null; itbi: number | null;
   ajustes: any; preco_m2: number | null; premissas_fixas: Premissas | null; etapas: EtapaVenda[] | null; selo_atual: Selo | null;
 };
 
 async function carregar(db: Db, ids?: number[]): Promise<LinhaCalc[]> {
   return db.q<LinhaCalc>(
-    `SELECT o.id, o.modalidade, o.tipo, o.avaliacao, o.gravame, o.area_total, o.area_privativa, o.area_terreno, m.itbi,
+    `SELECT o.id, o.modalidade, o.tipo, o.avaliacao, o.gravame, o.parcial, o.area_total, o.area_privativa, o.area_terreno, m.itbi,
        a.ajustes, a.preco_m2, a.premissas_fixas, c.selo AS selo_atual,
        (SELECT json_agg(json_build_object('tipo', e.tipo, 'data', e.data, 'minimo', e.minimo)) FROM etapa e WHERE e.oferta_id = o.id) AS etapas
      FROM oferta o LEFT JOIN municipio m ON m.codigo = o.municipio LEFT JOIN analise a ON a.oferta_id = o.id LEFT JOIN calculo c ON c.oferta_id = o.id
@@ -30,14 +30,21 @@ async function carregar(db: Db, ids?: number[]): Promise<LinhaCalc[]> {
 const avaliarLinha = (l: LinhaCalc, p: Premissas, agora: Date): Avaliacao =>
   avaliar(
     {
-      modalidade: l.modalidade, avaliacao: l.avaliacao, area: areaUtil(l), gravame: l.gravame, etapas: l.etapas ?? [],
+      modalidade: l.modalidade, avaliacao: l.avaliacao, area: areaUtil(l), gravame: l.gravame, parcial: l.parcial, etapas: l.etapas ?? [],
       itbiMunicipio: l.itbi, ajustes: l.ajustes, precoM2: l.preco_m2, agora,
     },
     l.premissas_fixas ? { ...PREMISSAS_PADRAO, ...l.premissas_fixas } : p,
   );
 
+// Coletas de fontes diferentes podem terminar juntas: um recálculo por vez, para não travarem as mesmas linhas.
+let vez: Promise<unknown> = Promise.resolve();
 /** Refaz o cálculo de todas as ofertas ativas, ou só das informadas. */
-export async function recalcular(db: Db, ids?: number[]): Promise<number> {
+export function recalcular(db: Db, ids?: number[]): Promise<number> {
+  const r = vez.then(() => refazer(db, ids));
+  vez = r.catch(() => {});
+  return r;
+}
+async function refazer(db: Db, ids?: number[]): Promise<number> {
   if (ids && !ids.length) return 0;
   const p = await lerPremissas(db);
   const agora = new Date();

@@ -92,7 +92,7 @@ export async function montar(db: Db, q: URLSearchParams): Promise<Consulta> {
 export const onde = (conds: Cond[]) => (conds.length ? "WHERE " + conds.map((c) => `(${c.sql})`).join(" AND ") : "");
 
 export const CAMPOS_LISTA = (dist: string) => `o.id,o.fonte,o.codigo,o.modalidade,o.tipo,o.endereco,o.bairro,o.uf,coalesce(m.nome,o.cidade) AS cidade,o.municipio,
-  o.local_confirmado,o.area_total,o.area_privativa,o.area_terreno,o.quartos,o.vagas,o.avaliacao,o.financiamento,o.gravame,o.ativa,o.detalhe_em,o.link,o.descricao,
+  o.local_confirmado,o.area_total,o.area_privativa,o.area_terreno,o.quartos,o.vagas,o.avaliacao,o.financiamento,o.gravame,o.ativa,o.detalhe_em,o.link,o.descricao,o.foto,o.parcial,o.matricula_url,
   ${dist} AS dist, m.dist_estimada, m.populacao, c.selo,c.motivo,c.fraca,c.preco,c.etapa_preco,c.proxima_data,c.proxima_minimo,c.proxima_tipo,c.desconto,
   c.ret_fav,c.ret_desf,c.lance_fav,c.lance_desf,a.etapa,u.nome AS responsavel,o.primeira_vez`;
 

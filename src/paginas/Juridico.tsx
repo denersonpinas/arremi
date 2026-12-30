@@ -34,7 +34,7 @@ export function Juridico({ o, dividas, aoMudar }: { o: any; dividas: number | nu
         <Erro>{acao.erro}</Erro>
         {lendo && <p role="status"><b>{m.etapa ?? "Pesquisando"}…</b><span className="muted" style={{ display: "block" }}>Leva menos de um minuto na maioria dos imóveis. Você pode sair desta aba, a pesquisa continua.</span></p>}
         {m?.situacao === "erro" && <p className="notice">{m.mensagem}</p>}
-        {!m && <p className="muted">{o.fonte === "caixa" ? "Ninguém pesquisou este imóvel ainda." : "O PNCP não separa a matrícula. Baixe o PDF dos anexos do edital e envie aqui."}</p>}
+        {!m && <p className="muted">{o.fonte === "caixa" ? "Ninguém pesquisou este imóvel ainda." : o.fonte === "pncp" ? "O PNCP não separa a matrícula. Baixe o PDF dos anexos do edital e envie aqui." : <>{o.matricula_url ? <Matricula o={o} classe="">Baixe a matrícula em PDF ↗</Matricula> : <a href={o.link} target="_blank" rel="noreferrer">Procure a matrícula no anúncio ↗</a>} e envie aqui para a ferramenta ler.</>}</p>}
         {l && <p className="muted">Matrícula {m!.origem === "envio" ? "enviada pela equipe" : "do site da Caixa"}, {m!.paginas} páginas, lida em {dataHora(m!.em)}{m!.autor ? ` a pedido de ${m!.autor}` : ""}. A leitura é feita sobre a imagem do documento e pode errar: confira no <Matricula o={o} classe="">PDF ↗</Matricula> antes de decidir.</p>}
       </section>
       {l && <Resumo l={l} consultas={d.consultas} uf={o.uf} />}

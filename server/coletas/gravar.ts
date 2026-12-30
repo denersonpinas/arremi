@@ -2,8 +2,9 @@
 import type { Db } from "../db.ts";
 import { lerCsvCaixa, decodificar, baixarLista, AcessoRecusado, type ArquivoCaixa, type LinhaCaixa } from "./caixa.ts";
 import { buscarPncp } from "./pncp.ts";
+import { buscarComprei, buscarJudiciais, detalharAnuncio, type Cidade, type ItemJudicial } from "./judiciais.ts";
 import { chaveNome, reais, titulo } from "../../shared/formato.ts";
-import { recalcular } from "../recalculo.ts";
+import { lerPremissas, recalcular } from "../recalculo.ts";
 
 const QUEDA_MAX = 0.3;
 
@@ -222,5 +223,106 @@ export async function coletarPncp(db: Db, origem: "manual" | "automática") {
     });
     await recalcular(db);
     return { lidos, novos, alterados: new Set(ms.map((m) => m.oferta_id)).size, encerrados: sairam.length, mensagem: `${itens.length} dos ${lidos} leilões abertos citam imóveis` };
+  });
+}
+
+const dataCurta = (d: string | null | undefined) => (d ? new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }) : null);
+type ItemComCidade = ItemJudicial & { municipio: number | null };
+
+/** Grava os itens e encerra os que sumiram da fonte. O que a equipe conferiu na ficha não é sobrescrito. */
+async function gravarJudicial(db: Db, fonte: "judiciais" | "comprei", nome: string, itens: ItemComCidade[], naoConsultadas: number[]) {
+  const atuais = await db.q<{ id: number; codigo: string; ativa: boolean; municipio: number | null; preco_lista: number | null; etapas_fonte: string | null }>(
+    "SELECT id,codigo,ativa,municipio,preco_lista,etapas_fonte FROM oferta WHERE fonte=$1", [fonte]);
+  const abertas = atuais.filter((o) => o.ativa && !(o.municipio && naoConsultadas.includes(o.municipio)));
+  // As listas são pequenas: em vez dos 20 imóveis exigidos nas outras fontes, uma resposta vazia já é suspeita.
+  if ((!itens.length && abertas.length >= 5) || (abertas.length >= 20 && itens.length < abertas.length * (1 - QUEDA_MAX))) {
+    throw new Error(`${nome} trouxe ${itens.length} imóveis, contra ${abertas.length} antes. A queda passa de 30%, então nada foi gravado.`);
+  }
+  const por = new Map(atuais.map((o) => [o.codigo, o]));
+  const ms: Mudanca[] = [], ids: number[] = [];
+  let novos = 0;
+  const vistos = new Set(itens.map((i) => i.codigo));
+  const sairam = abertas.filter((o) => !vistos.has(o.codigo)).map((o) => o.id);
+  await db.tx(async (t) => {
+    for (const i of itens) {
+      const o = por.get(i.codigo), preco = i.etapas[0].minimo, etapas = JSON.stringify(i.etapas);
+      const campos = { ...i, etapas: undefined, fonte, preco_lista: preco, etapas_fonte: etapas };
+      const [{ id }] = await t.q<{ id: number }>(
+        `INSERT INTO oferta (fonte,codigo,modalidade,tipo,descricao,endereco,bairro,cep,uf,cidade,municipio,area_total,area_privativa,area_terreno,matricula,matricula_url,avaliacao,preco_lista,
+           pagamento,regra_dividas,leiloeiro,edital_url,link,foto,processo,vara,parcial,aviso,etapas_fonte)
+         SELECT fonte,codigo,modalidade,tipo,descricao,endereco,bairro,cep,uf,cidade,municipio,area_total,area_privativa,area_terreno,matricula,matricula_url,avaliacao,preco_lista,
+           pagamento,regra_dividas,leiloeiro,edital_url,link,foto,processo,vara,parcial,aviso,etapas_fonte
+         FROM jsonb_to_record($1::text::jsonb) AS x(fonte text,codigo text,modalidade text,tipo text,descricao text,endereco text,bairro text,cep text,uf text,cidade text,municipio int,
+           area_total float8,area_privativa float8,area_terreno float8,matricula text,matricula_url text,avaliacao float8,preco_lista float8,pagamento text,regra_dividas text,leiloeiro text,
+           edital_url text,link text,foto text,processo text,vara text,parcial text,aviso text,etapas_fonte text)
+         ON CONFLICT (fonte,codigo) DO UPDATE SET modalidade=EXCLUDED.modalidade, tipo=EXCLUDED.tipo, descricao=EXCLUDED.descricao, parcial=EXCLUDED.parcial, aviso=EXCLUDED.aviso,
+           foto=EXCLUDED.foto, link=EXCLUDED.link, preco_lista=EXCLUDED.preco_lista, etapas_fonte=EXCLUDED.etapas_fonte,
+           matricula_url=coalesce(EXCLUDED.matricula_url,oferta.matricula_url), processo=coalesce(EXCLUDED.processo,oferta.processo), vara=coalesce(EXCLUDED.vara,oferta.vara),
+           ${["endereco", "bairro", "cep", "municipio", "area_total", "area_privativa", "area_terreno", "matricula", "avaliacao", "pagamento", "regra_dividas", "leiloeiro", "edital_url"]
+             .map((c) => `${c}=CASE WHEN oferta.detalhe_em IS NULL THEN coalesce(EXCLUDED.${c},oferta.${c}) ELSE coalesce(oferta.${c},EXCLUDED.${c}) END`).join(", ")},
+           ativa=true, encerrada_em=NULL, ultima_vez=now() RETURNING id`, [JSON.stringify(campos)]);
+      ids.push(id);
+      if (!o) novos++;
+      else {
+        if (!o.ativa) ms.push({ oferta_id: id, campo: "Situação", antigo: "Encerrada", novo: "Voltou à lista" });
+        if (o.preco_lista !== preco) ms.push({ oferta_id: id, campo: o.preco_lista && preco && preco < o.preco_lista ? "Queda de preço" : "Preço mínimo", antigo: reais(o.preco_lista), novo: reais(preco) });
+        const antes = o.etapas_fonte ? JSON.parse(o.etapas_fonte)[0]?.data : null;
+        if (antes !== i.etapas[0].data) ms.push({ oferta_id: id, campo: "Data", antigo: dataCurta(antes), novo: dataCurta(i.etapas[0].data) });
+      }
+      if (o?.etapas_fonte !== etapas) {
+        await t.q("DELETE FROM etapa WHERE oferta_id=$1", [id]);
+        for (const e of i.etapas) await t.q("INSERT INTO etapa (oferta_id,tipo,data,minimo) VALUES ($1,$2,$3,$4)", [id, e.tipo, e.data, e.minimo]);
+      }
+    }
+    await gravarHistorico(t, ms);
+    await encerrarOfertas(t, sairam);
+  });
+  await recalcular(db, ids);
+  return { novos, alterados: new Set(ms.map((m) => m.oferta_id)).size, encerrados: sairam.length };
+}
+
+/** As mesmas cidades da tela de Fontes: dentro do raio, mais as incluídas à parte. */
+async function cidadesAcompanhadas(db: Db): Promise<Cidade[]> {
+  const cs = await db.q<Cidade>("SELECT codigo,nome,uf FROM municipio WHERE monitorado OR dist_km <= $1 ORDER BY dist_km NULLS LAST, codigo", [(await lerPremissas(db)).raioKm]);
+  if (!cs.length) throw new Error("Nenhuma cidade no raio. Carregue os municípios antes de coletar.");
+  return cs;
+}
+
+export async function coletarJudiciais(db: Db, origem: "manual" | "automática") {
+  return comRegistro(db, "judiciais", origem, "Cidades monitoradas", async () => {
+    const cidades = await cidadesAcompanhadas(db);
+    // Só dá para deixar de lado o anúncio repetido se a fonte original estiver em dia.
+    const [c] = await db.q<{ ok: boolean }>("SELECT ativa AND EXISTS (SELECT 1 FROM coleta WHERE fonte='comprei' AND situacao='ok' AND inicio > now() - interval '3 days') ok FROM fonte WHERE id='comprei'");
+    const r = await buscarJudiciais(cidades, !!c?.ok);
+    const g = await gravarJudicial(db, "judiciais", "O Leilões Judiciais", r.itens, r.falhas);
+    const partes = [
+      `${r.itens.length} lotes em ${cidades.length - r.falhas.length} cidades`, r.vencidos && `${r.vencidos} com data vencida ficaram de fora`, r.repetidos && `${r.repetidos} já vêm do Comprei`,
+      r.falhas.length && `${r.falhas.length} cidades não responderam`, r.cheias.length && `pode haver mais lotes em ${r.cheias.join(", ")}`,
+    ].filter(Boolean);
+    return { lidos: r.lidos, ...g, mensagem: partes.join("; ") };
+  });
+}
+
+export async function coletarComprei(db: Db, origem: "manual" | "automática") {
+  return comRegistro(db, "comprei", origem, "Estados das cidades monitoradas", async () => {
+    const cidades = await cidadesAcompanhadas(db), perto = new Set(cidades.map((c) => c.codigo));
+    const achar = await mapaMunicipios(db);
+    const itens: ItemComCidade[] = [];
+    let lidos = 0;
+    for (const uf of new Set(cidades.map((c) => c.uf))) {
+      const r = await buscarComprei(uf);
+      lidos += r.lidos;
+      itens.push(...r.itens.map((i) => ({ ...i, municipio: achar(i.uf, i.cidade) })));
+    }
+    const lidas = new Set((await db.q<{ codigo: string }>("SELECT codigo FROM oferta WHERE fonte='comprei' AND vara IS NOT NULL")).map((o) => o.codigo));
+    let semDetalhe = 0;
+    for (let n = 0, feitos = 0; n < itens.length && feitos < 40; n++) {
+      const i = itens[n];
+      if (!i.municipio || !perto.has(i.municipio) || lidas.has(i.codigo)) continue;
+      feitos++;
+      try { itens[n] = { ...(await detalharAnuncio(i)), municipio: i.municipio }; } catch { if (++semDetalhe >= 3) break; }
+    }
+    const g = await gravarJudicial(db, "comprei", "O Comprei", itens, []);
+    return { lidos, ...g, mensagem: `${itens.length} imóveis à venda, ${itens.filter((i) => i.municipio && perto.has(i.municipio)).length} nas cidades monitoradas${semDetalhe ? `; ${semDetalhe} páginas sem processo lido, nova tentativa amanhã` : ""}` };
   });
 }

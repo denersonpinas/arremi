@@ -146,7 +146,7 @@ export async function localizar(db: Db, aviso: (s: string) => void = console.log
   const tarefa = (async () => {
     const pend = await db.q<Pedido & { municipio: number; uf: string; nome: string; chave: string }>(
       `SELECT o.id, o.endereco, coalesce(o.bairro,'') bairro, o.municipio, m.uf, m.nome, ${CHAVE} AS chave FROM oferta o JOIN municipio m ON m.codigo=o.municipio
-       WHERE o.ativa AND o.fonte='caixa' AND o.endereco IS NOT NULL AND o.posicao_chave IS DISTINCT FROM ${CHAVE} ORDER BY m.dist_km NULLS LAST, o.id`);
+       WHERE o.ativa AND o.fonte IN ('caixa','judiciais','comprei') AND o.endereco IS NOT NULL AND o.posicao_chave IS DISTINCT FROM ${CHAVE} ORDER BY m.dist_km NULLS LAST, o.id`);
     if (!pend.length) return;
     const cidades = new Map<number, typeof pend>();
     for (const p of pend) cidades.get(p.municipio)?.push(p) ?? cidades.set(p.municipio, [p]);

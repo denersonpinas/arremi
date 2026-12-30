@@ -27,7 +27,7 @@ Na primeira vez em uma máquina nova, o servidor carrega os municípios do IBGE 
 ### Selos
 
 - **Vale analisar**: atinge a meta no cenário favorável e não dá prejuízo no desfavorável.
-- **Atenção**: atinge a meta no favorável, mas dá prejuízo no desfavorável ou tem gravame.
+- **Atenção**: atinge a meta no favorável, mas dá prejuízo no desfavorável, tem gravame ou vende só uma parte do imóvel ou direitos.
 - **Fora da meta**: não atinge a meta nem no favorável.
 - **Faltam dados**: falta preço, avaliação, área ou a leitura do 2º leilão, ou a data já passou.
 
@@ -50,6 +50,8 @@ Os números mudam na tela **Premissas**.
 
 - **Caixa**: o site usa proteção contra robôs e recusou o acesso automático. A ferramenta não tenta contornar. O caminho é o envio manual do CSV.
 - **PNCP**: coleta diária às 5h (horário de Brasília) enquanto o servidor estiver ligado. O preço mínimo e o local do imóvel costumam estar só no edital.
+- **Leilões Judiciais**: API pública do portal, com uma busca por dia em cada cidade monitorada. Cobre os leiloeiros parceiros, e não todos os leilões da Justiça. Lote com data vencida e anúncio repetido do Comprei ficam de fora.
+- **Comprei (PGFN)**: venda direta judicial de bens com dívida federal. Traz o estado todo. Processo, vara e gravames são lidos uma vez por imóvel, só nas cidades monitoradas. A API não é documentada e pode mudar.
 - **Imóveis da União**: o termo de uso proíbe robôs. Há só o link.
 
 ## Comandos
@@ -61,6 +63,7 @@ Os números mudam na tela **Premissas**.
 | `npm test` e `npm run typecheck` | Testes e verificação de tipos |
 | `npm run job -- caixa <arquivo.csv>` | Importa a lista da Caixa |
 | `npm run job -- pncp` | Coleta o PNCP |
+| `npm run job -- comprei` e `npm run job -- judiciais` | Coletam as vendas judiciais, nesta ordem |
 | `npm run job -- municipios` | Atualiza municípios e distâncias |
 | `npm run job -- recalcular` | Recalcula os selos |
 | `npm run job -- localizar` | Põe no mapa os imóveis ainda sem posição |
@@ -81,6 +84,7 @@ O banco fica em `.data/pg`. Para fazer backup, desligue o servidor e copie a pas
 - Não guarda arquivos. A foto principal do imóvel é mostrada direto do site da Caixa, sem cópia, e só para uso interno. Senha esquecida: o administrador gera um link novo.
 - A matrícula abre em PDF direto do site da Caixa, também sem cópia. No PNCP ela costuma vir nos anexos do edital.
 - Da matrícula ficam guardados no banco o texto dos atos, nomes, CPFs e processos encontrados. O PDF não é guardado.
+- Das vendas judiciais ficam o processo, a vara e o texto do anúncio, sem o nome de quem perdeu o imóvel quando o texto o identifica. A foto e a matrícula abrem direto do site de origem.
 - A posição no mapa vem do cadastro aberto de endereços do IBGE (CNEFE 2022), baixado por cidade depois de cada lista nova. Quando o número ou a rua não são achados, o ponto fica na rua, no bairro ou no centro da cidade, e a tela avisa.
 - Ainda não existem: Agenda, Municípios, Cadastrar leilão, Comparar, avisos por e-mail e Carteira.
 
@@ -93,6 +97,8 @@ Cada envio para a branch `main` publica a ferramenta. `npm run build:vercel` mon
 3. Publique de novo.
 
 Senhas e endereços ficam só nas variáveis da Vercel. Não os coloque em arquivos do projeto: o `.env` local serve apenas para a cópia do computador, que usa o banco embutido e não precisa de senha.
+
+Branches com nome `judiciais-*` não geram versão de teste, porque hoje os testes da Vercel usam o mesmo banco da produção.
 
 O que muda na internet:
 

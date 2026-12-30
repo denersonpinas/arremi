@@ -10,7 +10,8 @@ import * as auth from "./auth.ts";
 import { montar, onde, DE, CAMPOS_LISTA, filtroQueMaisRestringe } from "./filtros.ts";
 import { lerPremissas, previaPremissas, recalcular, areaUtil } from "./recalculo.ts";
 import { FormatoMudou, AcessoRecusado, lerDetalheCaixa } from "./coletas/caixa.ts";
-import { previaCaixa, gravarCaixa, coletarCaixa, coletarPncp } from "./coletas/gravar.ts";
+import { FOTOS_PORTAL } from "./coletas/judiciais.ts";
+import { previaCaixa, gravarCaixa, coletarCaixa, coletarComprei, coletarJudiciais, coletarPncp } from "./coletas/gravar.ts";
 import { PREMISSAS_PADRAO, type Ajustes, type Premissas } from "../shared/calculo.ts";
 import { FUNIL, MODALIDADES, MOTIVOS_DESCARTE, PERFIS, type EtapaFunil, type EtapaVenda, type Perfil } from "../shared/tipos.ts";
 import { criarPesquisa, ehPdf, type Pecas } from "./juridico/pesquisa.ts";
@@ -51,7 +52,7 @@ export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partia
   const app = new Hono<Vars>();
   app.use(secureHeaders({
     contentSecurityPolicy: {
-      defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", "data:", "blob:", "https://venda-imoveis.caixa.gov.br"],
+      defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", "data:", "blob:", "https://venda-imoveis.caixa.gov.br", FOTOS_PORTAL],
       connectSrc: ["'self'", "https://tiles.openfreemap.org"], workerSrc: ["'self'", "blob:"], fontSrc: ["'self'", "data:"], frameAncestors: ["'none'"],
     },
     xFrameOptions: "DENY",
@@ -259,7 +260,7 @@ export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partia
     const [{ n }] = await db.q<{ n: number }>(`SELECT count(*)::int n ${DE} ${onde(f.conds)}`, f.params);
     // Sem posição própria, o imóvel aparece no centro da cidade, e a tela diz isso.
     const itens = await db.q(
-      `SELECT o.id,o.fonte,o.codigo,o.tipo,o.endereco,o.bairro,o.uf,coalesce(m.nome,o.cidade) cidade,o.modalidade,o.local_confirmado,c.selo,c.motivo,c.fraca,c.preco,c.desconto,c.ret_fav,c.ret_desf,c.proxima_data,
+      `SELECT o.id,o.fonte,o.codigo,o.foto,o.tipo,o.endereco,o.bairro,o.uf,coalesce(m.nome,o.cidade) cidade,o.modalidade,o.local_confirmado,c.selo,c.motivo,c.fraca,c.preco,c.desconto,c.ret_fav,c.ret_desf,c.proxima_data,
          coalesce(o.lat,m.lat) lat,coalesce(o.lon,m.lon) lon,CASE WHEN o.lat IS NULL THEN 'cidade' ELSE o.precisao END precisao, ${f.dist} AS dist ${DE}
        ${onde([...f.conds, { chave: "", rotulo: "", sql: "coalesce(o.lat,m.lat) IS NOT NULL" }])} ORDER BY ${f.ordem}, o.id LIMIT 6000`, f.params);
     return c.json({ total: n, itens });
@@ -275,7 +276,7 @@ export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partia
       ["Cidade", (o) => o.cidade], ["UF", (o) => o.uf], ["Distância (km)", (o) => o.dist], ["Modalidade", (o) => o.modalidade],
       ["Próxima data", (o) => (o.proxima_data ? dataHora(o.proxima_data) : null)], ["Mínimo (R$)", (o) => o.preco], ["Avaliação (R$)", (o) => o.avaliacao],
       ["Desconto", (o) => o.desconto], ["Retorno favorável", (o) => o.ret_fav], ["Retorno desfavorável", (o) => o.ret_desf],
-      ["Lance máximo favorável (R$)", (o) => o.lance_fav], ["Lance máximo desfavorável (R$)", (o) => o.lance_desf], ["Área (m²)", areaUtil], ["Link", (o) => o.link], ["Matrícula (PDF)", urlDaMatricula],
+      ["Lance máximo favorável (R$)", (o) => o.lance_fav], ["Lance máximo desfavorável (R$)", (o) => o.lance_desf], ["Área (m²)", areaUtil], ["Link", (o) => o.link], ["Matrícula (PDF)", (o) => o.matricula_url ?? urlDaMatricula(o)], ["O que se vende", (o) => o.parcial ?? "Imóvel inteiro"],
     ];
     const linhas = [cols.map(([n]) => cel(n)).join(";"), ...r.map((o) => cols.map(([, fn]) => cel(fn(o))).join(";"))];
     await registrar(c.get("usuario").id, "Exportou CSV", null, { linhas: r.length });
@@ -305,6 +306,10 @@ export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partia
       oferta: { ...o, area: areaUtil(o) },
       etapas: await db.q("SELECT tipo,data,minimo FROM etapa WHERE oferta_id=$1 ORDER BY tipo", [id]),
       analise: analise ?? null,
+      // O mesmo imóvel pode estar em mais de um anúncio ou fonte: compara só os números da matrícula, na mesma cidade.
+      repetidas: o.matricula && o.municipio ? await db.q(
+        `SELECT x.id, f.nome fonte, x.modalidade, c.preco, c.proxima_data FROM oferta x JOIN fonte f ON f.id=x.fonte LEFT JOIN calculo c ON c.oferta_id=x.id
+         WHERE x.ativa AND x.id<>$1 AND x.municipio=$2 AND regexp_replace(x.matricula,'\\D','','g')=$3 ORDER BY c.preco NULLS LAST LIMIT 5`, [id, o.municipio, String(o.matricula).replace(/\D/g, "") || "-"]) : [],
       historico: await db.q("SELECT id,campo,antigo,novo,em FROM historico WHERE oferta_id=$1 ORDER BY id DESC LIMIT 100", [id]),
       comparaveis: await db.q("SELECT k.id,k.endereco,k.area,k.preco,k.data::text AS data,k.link,k.em,u.nome autor FROM comparavel k JOIN usuario u ON u.id=k.usuario_id WHERE oferta_id=$1 ORDER BY k.id", [id]),
       comentarios: await db.q("SELECT k.id,k.texto,k.em,u.nome autor FROM comentario k JOIN usuario u ON u.id=k.usuario_id WHERE oferta_id=$1 ORDER BY k.id DESC", [id]),
@@ -449,7 +454,7 @@ export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partia
     exigir(c, "admin", "analista");
     const o = await oferta(idDe(c)), u = c.get("usuario"), b = await arquivo(c);
     if (b.length && !ehPdf(b)) throw new Erro(422, "O arquivo precisa ser um PDF.");
-    if (!b.length && !urlDaMatricula(o)) throw new Erro(422, "Esta fonte não publica a matrícula. Baixe dos anexos do edital e envie o PDF.");
+    if (!b.length && !urlDaMatricula(o)) throw new Erro(422, "Esta fonte não publica a matrícula. Baixe o PDF na página do anúncio ou nos anexos do edital e envie aqui.");
     if (!(await pesquisa.pedir(o, u.id, b.length ? b : null))) throw new Erro(409, "A pesquisa deste imóvel já está em andamento.");
     await registrar(u.id, b.length ? "Enviou a matrícula e pesquisou" : "Pesquisou a matrícula", o.id);
     return c.json({ ok: true });
@@ -588,6 +593,12 @@ export function criarApp(db: Db, aposLista: () => void = () => {}, pecas: Partia
     if (!x?.ativa) throw new Erro(409, "Esta fonte está desligada.");
     const msg = (e: unknown) => { throw e instanceof AcessoRecusado || e instanceof FormatoMudou ? e : new Erro(409, (e as Error).message); };
     if (f === "pncp") return c.json(await coletarPncp(db, "manual").catch(msg));
+    if (f === "comprei" || f === "judiciais") {
+      const r = await (f === "comprei" ? coletarComprei : coletarJudiciais)(db, "manual").catch(msg);
+      aposLista();
+      return c.json(r);
+    }
+    if (f !== "caixa") throw new Erro(404, "Esta fonte não tem coleta automática.");
     const uf = c.req.query("uf") ?? "SP";
     if (!/^[A-Z]{2}$/.test(uf)) throw new Erro(422, "UF inválida.");
     const r = await coletarCaixa(db, uf).catch(msg);

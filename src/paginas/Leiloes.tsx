@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { FUNIL, MODALIDADES, SELOS, TIPOS } from "../../shared/tipos.ts";
 import { api, useAcao, useDados } from "../api.ts";
-import { Foto, Dupla, Erro, Estado, Local, Matricula, MoverEtapa, NOME_ETAPA, nomeOferta, pct, Prazo, reais, Selo, type Oferta } from "../ui.tsx";
+import { Foto, Dupla, Erro, Estado, Local, Matricula, NOME_FONTE, Parcial, MoverEtapa, NOME_ETAPA, nomeOferta, pct, Prazo, reais, Selo, type Oferta } from "../ui.tsx";
 import { m2 } from "../../shared/formato.ts";
 
 const Mapa = lazy(() => import("./Mapa.tsx"));
@@ -62,7 +62,7 @@ function Tabela({ itens, recarregar }: { itens: Oferta[]; recarregar: () => void
       <tbody>{itens.map((o) => (
         <tr key={o.id}>
           <td><Selo {...o} />{!o.ativa && <span className="tag">Encerrada</span>}</td>
-          <td style={{ minWidth: 240 }}><div className="com-foto"><Foto o={o} classe="mini" /><div><Link className="ink" to={`/leiloes/${o.id}`}>{nomeOferta(o)}</Link><span className="sub">{[areaDe(o) ? m2(areaDe(o)) : "área não informada", o.quartos ? `${o.quartos} qto.` : null, o.modalidade].filter(Boolean).join(" · ")}</span>{o.gravame && <span className="tag warn">! Gravame</span>} <Matricula o={o} /></div></div></td>
+          <td style={{ minWidth: 240 }}><div className="com-foto"><Foto o={o} classe="mini" /><div><Link className="ink" to={`/leiloes/${o.id}`}>{nomeOferta(o)}</Link><span className="sub">{[areaDe(o) ? m2(areaDe(o)) : "área não informada", o.quartos ? `${o.quartos} qto.` : null, o.modalidade].filter(Boolean).join(" · ")}</span>{o.gravame && <span className="tag warn">! Gravame</span>} <Parcial o={o} /> <Matricula o={o} /></div></div></td>
           <td><Local o={o} /></td>
           <td><Prazo quando={o.proxima_data} />{o.proxima_data && o.proxima_tipo !== "unica" && <span className="sub">{NOME_ETAPA[o.proxima_tipo!]}</span>}</td>
           <td className="num"><Minimo o={o} /></td><td className="num">{pct(o.desconto)}</td>
@@ -74,7 +74,7 @@ function Tabela({ itens, recarregar }: { itens: Oferta[]; recarregar: () => void
 }
 const Cartoes = ({ itens }: { itens: Oferta[] }) => (
   <div className="cartoes">{itens.map((o) => (
-    <article key={o.id} className="cartao"><Foto o={o} classe="capa" /><Selo {...o} /><span><Link className="ink" to={`/leiloes/${o.id}`}><b>{nomeOferta(o)}</b></Link><br /><span className="muted small">{o.cidade}{o.local_confirmado && o.dist != null ? ` · ${Math.round(o.dist)} km` : ""} · {areaDe(o) ? m2(areaDe(o)) : "área não informada"}</span></span>
+    <article key={o.id} className="cartao"><Foto o={o} classe="capa" /><Selo {...o} /><span><Link className="ink" to={`/leiloes/${o.id}`}><b>{nomeOferta(o)}</b></Link>{o.parcial && <><br /><Parcial o={o} /></>}<br /><span className="muted small">{o.cidade}{o.local_confirmado && o.dist != null ? ` · ${Math.round(o.dist)} km` : ""} · {areaDe(o) ? m2(areaDe(o)) : "área não informada"}</span></span>
       <span className="row" style={{ justifyContent: "space-between" }}><b style={{ fontSize: 17 }}>{reais(o.preco)}</b><Prazo quando={o.proxima_data} /></span><span className="row small" style={{ justifyContent: "space-between" }}><span>Retorno <Dupla a={o.ret_fav} b={o.ret_desf} f={pct} /></span><Matricula o={o} /></span></article>))}</div>
 );
 
@@ -142,7 +142,7 @@ function Filtros({ q, mudar, limpar, aplicar, consulta }: { q: URLSearchParams; 
           <label className="l">Área a partir de (m²)<Texto valor={v("area")} mudar={txt("area")} inputMode="numeric" /></label>
           <label className="l">Quartos a partir de<Texto valor={v("quartos")} mudar={txt("quartos")} inputMode="numeric" /></label>
           <label className="l">UF<select className="field" value={v("uf")} onChange={um("uf")}><option value="">Todas</option>{UFS.map((x) => <option key={x}>{x}</option>)}</select></label>
-          <label className="l">Fonte<select className="field" value={v("fonte")} onChange={um("fonte")}><option value="">Todas</option><option value="caixa">Caixa</option><option value="pncp">PNCP</option></select></label>
+          <label className="l">Fonte<select className="field" value={v("fonte")} onChange={um("fonte")}><option value="">Todas</option>{Object.entries(NOME_FONTE).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
           <label className="l">Etapa do funil<select className="field" value={v("etapa")} onChange={um("etapa")}><option value="">Qualquer</option>{Object.entries(FUNIL).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
           <label className="l">Gravame<select className="field" value={v("gravame")} onChange={um("gravame")}><option value="">Tanto faz</option><option value="nao">Sem gravame conhecido</option><option value="sim">Com gravame</option></select></label>
           <label className="l">Dado faltante<select className="field" value={v("falta")} onChange={um("falta")}><option value="">Nenhum</option><option value="segundo">2º leilão não lido</option><option value="data">Sem data</option><option value="area">Sem área</option><option value="local">Local a confirmar</option></select></label>

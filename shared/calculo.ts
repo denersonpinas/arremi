@@ -158,6 +158,8 @@ export type EntradaAvaliacao = {
   avaliacao: number | null;
   area: number | null;
   gravame: boolean | null;
+  /** Preenchido quando a venda não é do imóvel inteiro. */
+  parcial?: string | null;
   etapas: EtapaVenda[];
   itbiMunicipio?: number | null;
   ajustes?: Ajustes | null;
@@ -217,6 +219,8 @@ export function avaliar(e: EntradaAvaliacao, p: Premissas): Avaliacao {
       ? r("faltam", "Falta ler o 2º leilão na página da Caixa. O preço da lista é só o do 1º.")
       : r("fora", "Nem o cenário favorável atinge a meta.");
   }
+  // Quem compra uma parte ou só direitos não revende como quem tem o imóvel todo: a conta não basta para recomendar.
+  if (e.parcial) return r("atencao", `Atinge a meta na conta, mas a venda não é do imóvel inteiro: ${e.parcial.charAt(0).toLowerCase()}${e.parcial.slice(1)}.`);
   if (e.gravame) return r("atencao", "Atinge a meta no cenário favorável, mas existe gravame.");
   if (desf.lucro < 0) return r("atencao", "Atinge a meta no cenário favorável, mas dá prejuízo no desfavorável.");
   return r("vale", "Atinge a meta no cenário favorável e não dá prejuízo no desfavorável.");

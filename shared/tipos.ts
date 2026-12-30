@@ -37,6 +37,9 @@ export const MODALIDADES = [
   "Venda Online",
   "Venda Direta",
   "Leilão público",
+  "Leilão judicial",
+  "Venda direta judicial",
+  "Leilão extrajudicial",
 ] as const;
 
 export const TIPOS = ["Apartamento", "Casa", "Terreno", "Comercial", "Outro"] as const;

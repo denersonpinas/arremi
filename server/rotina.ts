@@ -1,7 +1,7 @@
-// O que roda uma vez por dia: municípios na primeira vez, selos, PNCP e posição no mapa.
+// O que roda uma vez por dia: municípios na primeira vez, selos, fontes automáticas e posição no mapa.
 import type { Db } from "./db.ts";
 import { sincronizarMunicipios } from "./coletas/municipios.ts";
-import { coletarPncp } from "./coletas/gravar.ts";
+import { coletarComprei, coletarJudiciais, coletarPncp } from "./coletas/gravar.ts";
 import { recalcular } from "./recalculo.ts";
 
 export async function rotina(db: Db) {
@@ -13,11 +13,22 @@ export async function rotina(db: Db) {
   }
   // Datas que passaram mudam o selo mesmo sem coleta nova.
   await recalcular(db);
-  const [f] = await db.q<any>("SELECT ativa, automatica, (SELECT max(inicio) FROM coleta WHERE fonte='pncp' AND situacao='ok') ultima FROM fonte WHERE id='pncp'");
-  if (f.ativa && f.automatica && (!f.ultima || Date.now() - +new Date(f.ultima) > 20 * 3600_000)) {
-    console.log("Coletando leilões do PNCP...");
-    const r = await coletarPncp(db, "automática");
-    console.log(`PNCP: ${r.mensagem}.`);
+  // O PNCP é lento, e a nuvem corta a rotina em 5 minutos: as outras fontes andam ao lado. O Comprei vem antes, para o portal não repetir os anúncios dele.
+  await Promise.all([
+    seVencida(db, "pncp", coletarPncp),
+    seVencida(db, "comprei", coletarComprei).then(() => seVencida(db, "judiciais", coletarJudiciais)),
+  ]);
+}
+
+/** Coleta a fonte se a última boa tem mais de 20 horas. Uma fonte com problema não impede as outras: o erro fica no registro da coleta. */
+async function seVencida(db: Db, fonte: string, coletar: (db: Db, origem: "automática") => Promise<{ mensagem?: string | null }>) {
+  try {
+    const [f] = await db.q<any>("SELECT nome, ativa, automatica, (SELECT max(inicio) FROM coleta WHERE fonte=$1 AND situacao='ok') ultima FROM fonte WHERE id=$1", [fonte]);
+    if (!f?.ativa || !f.automatica || (f.ultima && Date.now() - +new Date(f.ultima) <= 20 * 3600_000)) return;
+    console.log(`Coletando ${f.nome}...`);
+    console.log(`${f.nome}: ${(await coletar(db, "automática")).mensagem}.`);
+  } catch (e) {
+    console.error(`Coleta de ${fonte}:`, (e as Error).message);
   }
 }
 

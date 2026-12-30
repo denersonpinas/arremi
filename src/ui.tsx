@@ -10,7 +10,7 @@ export const useUsuario = () => useContext(Sessao);
 export type Oferta = {
   id: number; fonte: string; codigo: string; modalidade: string | null; tipo: string; endereco: string | null; bairro: string | null; uf: string; cidade: string;
   municipio: number | null; local_confirmado: boolean; area_total: number | null; area_privativa: number | null; area_terreno: number | null; quartos: number | null;
-  avaliacao: number | null; gravame: boolean | null; ativa: boolean; detalhe_em: string | null; link: string; descricao: string | null; dist: number | null; dist_estimada: boolean;
+  avaliacao: number | null; gravame: boolean | null; ativa: boolean; detalhe_em: string | null; link: string; descricao: string | null; foto: string | null; parcial: string | null; matricula_url: string | null; dist: number | null; dist_estimada: boolean;
   selo: TSelo; motivo: string; fraca: boolean; preco: number | null; etapa_preco: string | null; proxima_data: string | null; proxima_minimo: number | null; proxima_tipo: string | null;
   desconto: number | null; ret_fav: number | null; ret_desf: number | null; lance_fav: number | null; lance_desf: number | null; etapa: EtapaFunil | null; responsavel: string | null;
 };
@@ -26,19 +26,22 @@ export function Selo({ selo, motivo, fraca }: { selo: TSelo; motivo?: string; fr
     </span>
   );
 }
-/** A foto vem direto do site da Caixa para o navegador de quem abre a tela. Nada é copiado nem guardado aqui. */
-export const urlDaFoto = (o: { fonte: string; codigo: string }) => (o.fonte === "caixa" ? `https://venda-imoveis.caixa.gov.br/fotos/F${o.codigo.padStart(13, "0")}21.jpg` : null);
-export function Foto({ o, classe, alt = "" }: { o: { fonte: string; codigo: string }; classe: string; alt?: string }) {
+/** A foto vem direto do site da fonte para o navegador de quem abre a tela. Nada é copiado nem guardado aqui. */
+type ComFoto = { fonte: string; codigo: string; foto?: string | null };
+export const urlDaFoto = (o: ComFoto) => (o.fonte === "caixa" ? `https://venda-imoveis.caixa.gov.br/fotos/F${o.codigo.padStart(13, "0")}21.jpg` : o.foto ?? null);
+export function Foto({ o, classe, alt = "" }: { o: ComFoto; classe: string; alt?: string }) {
   const url = urlDaFoto(o);
   const [falhou, setFalhou] = useState<string | null>(null);
   if (!url || falhou === url) return <span className={`foto vazia ${classe}`}>Sem foto</span>;
   return <img className={`foto ${classe}`} src={url} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFalhou(url)} />;
 }
-/** Abre a matrícula do cartório, em PDF, direto do site da Caixa. */
-export function Matricula({ o, classe = "small", children = "Matrícula ↗" }: { o: { fonte: string; codigo: string; uf: string }; classe?: string; children?: ReactNode }) {
-  const url = urlDaMatricula(o);
-  return url ? <a className={classe} href={url} target="_blank" rel="noreferrer" title="Abrir a matrícula em PDF no site da Caixa">{children}</a> : null;
+/** Abre a matrícula do cartório, em PDF, direto do site da Caixa ou do leiloeiro. */
+export function Matricula({ o, classe = "small", children = "Matrícula ↗" }: { o: { fonte: string; codigo: string; uf: string; matricula_url?: string | null }; classe?: string; children?: ReactNode }) {
+  const url = o.matricula_url ?? urlDaMatricula(o);
+  return url ? <a className={classe} href={url} target="_blank" rel="noreferrer" title={`Abrir a matrícula em PDF no site ${o.fonte === "caixa" ? "da Caixa" : "do leiloeiro"}`}>{children}</a> : null;
 }
+export const Parcial = ({ o }: { o: { parcial?: string | null } }) => (o.parcial ? <span className="tag warn" title="A venda não é do imóvel inteiro">! {o.parcial}</span> : null);
+export const NOME_FONTE: Record<string, string> = { caixa: "Caixa", pncp: "PNCP", judiciais: "Leilões Judiciais", comprei: "Comprei (PGFN)" };
 export const Origem = ({ de }: { de: "Fonte" | "Calculado" | "Equipe" }) => <span className="origem">{de}</span>;
 
 export function Prazo({ quando }: { quando: string | null }) {

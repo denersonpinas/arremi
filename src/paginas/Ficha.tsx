@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { data, dataHora, inteiro, km, m2, NAO_INFORMADO, numero, relativo, titulo } from "../../shared/formato.ts";
 import { FUNIL, type EtapaVenda } from "../../shared/tipos.ts";
 import { api, useAcao, useDados } from "../api.ts";
-import { Dupla, Erro, Estado, Foto, Janela, Matricula, MoverEtapa, NOME_ETAPA, nomeOferta, Num, Origem, pct, Prazo, reais, Selo, useUsuario } from "../ui.tsx";
+import { Dupla, Erro, Estado, Foto, Janela, Matricula, MoverEtapa, NOME_ETAPA, nomeOferta, Num, Origem, Parcial, pct, Prazo, reais, Selo, useUsuario } from "../ui.tsx";
 import { Juridico } from "./Juridico.tsx";
 import { EscolheCidade } from "./Leiloes.tsx";
 
@@ -20,6 +20,9 @@ export function Faixa({ d, recarregar, children }: { d: any; recarregar: () => v
     </div>
   );
 }
+
+const ORIGEM: Record<string, string> = { caixa: "da Caixa", pncp: "do PNCP", judiciais: "do leilão", comprei: "do Comprei" };
+const JUDICIAIS = ["judiciais", "comprei"];
 
 export function Ficha() {
   const { id } = useParams();
@@ -39,11 +42,14 @@ export function Ficha() {
     <>
       <div className="head">
         <div><Link to="/leiloes" className="small">← Leilões</Link><h1>{nomeOferta(o)}</h1><p className="muted">{titulo(o.endereco) || "Endereço no edital"} · {o.cidade}, {o.uf}{o.local_confirmado ? "" : " (cidade do órgão, local a confirmar)"}</p></div>
-        <div className="row"><Matricula o={o} classe="btn">Abrir matrícula (PDF) ↗</Matricula><a className="btn" href={o.link} target="_blank" rel="noreferrer">Abrir página {o.fonte === "caixa" ? "da Caixa" : "do PNCP"} ↗</a></div>
+        <div className="row"><Matricula o={o} classe="btn">Abrir matrícula (PDF) ↗</Matricula><a className="btn" href={o.link} target="_blank" rel="noreferrer">Abrir página {ORIGEM[o.fonte] ?? "da fonte"} ↗</a></div>
       </div>
       {!o.ativa && <p className="notice">Esta oferta saiu da lista em {data(o.encerrada_em)}. O último preço visto foi {reais(o.preco_lista ?? o.preco)}. A fonte não informa o valor de venda.</p>}
       <Faixa d={d} recarregar={recarregar}><Link className="btn primary" to={`/leiloes/${id}/analise`}>Analisar margem</Link></Faixa>
       <p className="muted" style={{ marginTop: -8 }}>{o.motivo}{o.fraca && o.revenda ? " Estimativa fraca: a revenda usa só a avaliação da fonte, sem preço de mercado apurado." : ""}</p>
+      {o.parcial && <p className="notice"><b>! A venda não é do imóvel inteiro: {o.parcial.charAt(0).toLowerCase() + o.parcial.slice(1)}.</b> {/^Direitos/.test(o.parcial) ? "Quem compra direitos pode assumir o saldo do contrato e ainda não vira dono no cartório." : "Quem compra uma parte divide a propriedade com outros donos e costuma ter dificuldade para revender."} Confira no edital antes de usar os números abaixo.</p>}
+      {o.aviso && o.ativa && <p className="notice info">{o.aviso}</p>}
+      {!!d.repetidas?.length && <p className="notice info">A mesma matrícula aparece em {d.repetidas.map((x: any, i: number) => <span key={x.id}>{i ? ", " : ""}<Link to={`/leiloes/${x.id}`}>{x.fonte}, {reais(x.preco)}</Link></span>)}. Compare antes de decidir.</p>}
       {falta2 && o.ativa && <div className="notice row" style={{ justifyContent: "space-between" }}><span>A lista só traz o 1º leilão. O 2º costuma ser mais barato e muda o resultado.</span>{edita && <button className="btn" onClick={() => setDetalhe(true)}>Ler 2º leilão</button>}</div>}
       <Erro>{acao.erro}</Erro>
       <nav className="abas" aria-label="Partes da ficha">{([["", "Imóvel"], ["juridico", "Jurídico e débitos"]] as const).map(([k, n]) => <button key={k} className={(k === "juridico") === juridico ? "on" : ""} aria-current={(k === "juridico") === juridico ? "page" : undefined} onClick={() => setBusca(k ? { aba: k } : {}, { replace: true })}>{n}</button>)}</nav>
@@ -53,18 +59,18 @@ export function Ficha() {
             {d.etapas.length ? <div className="etapas">{d.etapas.map((e: EtapaVenda) => <div key={e.tipo} className={e.tipo === o.etapa_preco ? "usa" : ""}><span>{e.tipo === "unica" ? o.modalidade : NOME_ETAPA[e.tipo]}</span><b>{reais(e.minimo)}</b><span className="muted">{e.data ? `${dataHora(e.data)}, ${relativo(e.data)}` : "Data não informada na lista"}</span></div>)}</div> : <p className="muted">Nenhuma etapa informada.</p>}
           </section>
           <section className="card"><div className="ch"><h2>Dados do imóvel</h2><span className="row"><Origem de="Fonte" /><span className="muted small">{o.detalhe_em ? `conferido por ${o.detalhe_autor ?? "equipe"} em ${data(o.detalhe_em)}` : `visto em ${data(o.ultima_vez)}`}</span></span></div>
-            <dl><L t="Tipo">{o.tipo}</L><L t="Avaliação">{o.avaliacao ? `${reais(o.avaliacao)}${o.fonte === "pncp" ? " (soma do edital)" : ""}` : null}</L><L t="Desconto">{o.desconto == null ? null : pct(o.desconto)}</L><L t="Área privativa">{m2(o.area_privativa)}</L><L t="Área total">{m2(o.area_total)}</L><L t="Área do terreno">{m2(o.area_terreno)}</L><L t="Quartos e vagas">{o.quartos != null || o.vagas != null ? `${o.quartos ?? "?"} quartos, ${o.vagas ?? "?"} vagas` : null}</L><L t="CEP">{o.cep}</L><L t="Matrícula">{o.fonte === "caixa" ? <>{o.matricula ? `${o.matricula} · ` : ""}<Matricula o={o} classe="">Abrir PDF ↗</Matricula></> : o.matricula ?? <a href={o.link} target="_blank" rel="noreferrer">Procurar nos anexos do edital ↗</a>}</L><L t="Código"><span className="mono">{o.codigo}</span></L></dl>
-            {o.fonte === "pncp" && <p style={{ marginTop: 12 }}>{o.descricao}</p>}
+            <dl><L t="Tipo">{o.tipo}</L><L t="Avaliação">{o.avaliacao ? `${reais(o.avaliacao)}${o.fonte === "pncp" ? " (soma do edital)" : ""}` : null}</L><L t="Desconto">{o.desconto == null ? null : pct(o.desconto)}</L><L t="Área privativa">{m2(o.area_privativa)}</L><L t="Área total">{m2(o.area_total)}</L><L t="Área do terreno">{m2(o.area_terreno)}</L><L t="Quartos e vagas">{o.quartos != null || o.vagas != null ? `${o.quartos ?? "?"} quartos, ${o.vagas ?? "?"} vagas` : null}</L><L t="CEP">{o.cep}</L><L t="Matrícula">{o.fonte === "caixa" ? <>{o.matricula ? `${o.matricula} · ` : ""}<Matricula o={o} classe="">Abrir PDF ↗</Matricula></> : o.matricula_url ? <>{o.matricula ? `${o.matricula} · ` : ""}<Matricula o={o} classe="">Abrir PDF ↗</Matricula></> : o.matricula ?? <a href={o.link} target="_blank" rel="noreferrer">{o.fonte === "pncp" ? "Procurar nos anexos do edital ↗" : "Procurar no anúncio ↗"}</a>}</L><L t="Código"><span className="mono">{o.codigo}</span></L></dl>
+            {o.fonte !== "caixa" && <p style={{ marginTop: 12, overflowWrap: "anywhere" }}>{o.descricao}</p>}
           </section>
           <section className="card"><div className="ch"><h2>Condições da venda</h2><Origem de="Fonte" /></div>
-            <dl><L t="Modalidade">{o.modalidade}</L><L t="Financiamento">{o.financiamento == null ? null : o.financiamento ? "Aceita" : "Não aceita"}</L><L t="Pagamento">{o.pagamento}</L><L t="Regra de dívidas">{o.regra_dividas}</L><L t="Gravame">{o.gravame == null ? null : o.gravame ? <span className="tag warn">! Existe gravame</span> : "Não consta"}</L><L t={o.fonte === "pncp" ? "Órgão" : "Leiloeiro"}>{o.leiloeiro}</L><L t="Edital">{o.edital_url ? <a href={o.edital_url} target="_blank" rel="noreferrer">Abrir ↗</a> : null}</L></dl>
+            <dl><L t="Modalidade">{o.modalidade}</L>{JUDICIAIS.includes(o.fonte) && <><L t="O que se vende">{o.parcial ? <Parcial o={o} /> : "Imóvel inteiro, pelo anúncio"}</L><L t="Processo">{o.processo && <span className="mono">{o.processo}</span>}</L><L t="Vara ou tribunal">{o.vara}</L></>}<L t="Financiamento">{o.financiamento == null ? null : o.financiamento ? "Aceita" : "Não aceita"}</L><L t="Pagamento">{o.pagamento}</L><L t="Regra de dívidas">{o.regra_dividas}</L><L t="Gravame">{o.gravame == null ? null : o.gravame ? <span className="tag warn">! Existe gravame</span> : "Não consta"}</L><L t={o.fonte === "pncp" ? "Órgão" : o.fonte === "comprei" ? "Vendedor" : "Leiloeiro"}>{o.leiloeiro}</L><L t="Edital">{o.edital_url ? <a href={o.edital_url} target="_blank" rel="noreferrer">Abrir ↗</a> : null}</L></dl>
           </section>
           <section className="card"><div className="ch"><h2>Histórico</h2><Origem de="Calculado" /></div>
             {d.historico.length ? <div className="tab-wrap"><table><thead><tr><th>Quando</th><th>Mudança</th><th>Antes</th><th>Depois</th></tr></thead><tbody>{d.historico.map((h: any) => <tr key={h.id}><td className="nowrap">{data(h.em)}</td><td>{h.campo}</td><td>{h.antigo ?? NAO_INFORMADO}</td><td>{h.novo ?? NAO_INFORMADO}</td></tr>)}</tbody></table></div> : <p className="muted">Sem mudanças desde {data(o.primeira_vez)}, quando a oferta apareceu.</p>}
           </section>
         </div>
         <div className="col" style={{ gap: 16 }}>
-          {o.fonte === "caixa" && <figure className="card flush foto-ficha"><Foto o={o} classe="grande" alt={`Foto de ${nomeOferta(o)}`} /><figcaption className="muted small">Foto: Caixa. <a href={o.link} target="_blank" rel="noreferrer">Ver na página do imóvel ↗</a></figcaption></figure>}
+          {(o.fonte === "caixa" || o.foto) && <figure className="card flush foto-ficha"><Foto o={o} classe="grande" alt={`Foto de ${nomeOferta(o)}`} /><figcaption className="muted small">Foto: {o.fonte === "caixa" ? "Caixa" : "Leilões Judiciais"}. <a href={o.link} target="_blank" rel="noreferrer">Ver na página do imóvel ↗</a></figcaption></figure>}
           <section className="card"><div className="ch"><h2>Falta apurar</h2><Origem de="Equipe" /></div>
             <ul className="lista">
               <li className="apurar"><label className="check"><input type="checkbox" disabled={!edita} checked={!!a.edital_lido} onChange={(e) => salvar({ edital_lido: e.target.checked })} />Edital lido</label></li>
@@ -113,7 +119,7 @@ const doCampo = (v: string) => (v ? new Date(`${v}:00-03:00`).toISOString() : nu
 
 /** A Caixa bloqueia leitura automática da página do imóvel: a pessoa abre, copia o texto e confere o que foi lido. */
 function Detalhe({ d, fechar, aoSalvar }: { d: any; fechar: () => void; aoSalvar: () => void }) {
-  const o = d.oferta, caixa = o.fonte === "caixa", sfi = o.modalidade === "Leilão SFI";
+  const o = d.oferta, caixa = o.fonte === "caixa", sfi = o.modalidade === "Leilão SFI" || d.etapas.some((e: EtapaVenda) => e.tipo !== "unica");
   const inicial = (tipos: string[]) => tipos.map((t) => d.etapas.find((e: EtapaVenda) => e.tipo === t) ?? { tipo: t, data: null, minimo: null });
   const [f, setF] = useState<any>({ ...o, municipio: o.municipio, etapas: inicial(sfi ? ["1", "2"] : ["unica"]) });
   const [texto, setTexto] = useState("");
